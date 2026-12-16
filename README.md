@@ -1,31 +1,40 @@
-# WeKnora 共用电脑版离线安装包（不依赖 Docker）
+# WeKnora 离线安装包（Windows Lite / Windows 共享 / Linux 共享）
 
-一台内网 Windows 装一次，**多个 Windows 账号各用各的数据**：WeKnora 由 DSH 在后台拉起，
-只做知识库 API 引擎，**不对用户提供页面**（仅保留只监听本机的维护页）。
-不需要 Docker、PostgreSQL、Redis、Python、Node，也不需要开服务或防火墙。
+当前仓库交付三种离线安装形态：
 
-## 结论先行
+- **Windows Lite**：一台内网 Windows 机器安装一次，每个 Windows 账号一个独立实例，
+  不依赖 Docker；WeKnora 由 DSH 在后台拉起，只做知识库 API 引擎。
+- **Windows 共享标准版**：WSL2 + 标准版 Docker 栈，一台 Windows 机器一套共享实例，
+  所有 Windows 用户通过 Web UI 访问。
+- **Linux 共享标准版**：专用 rootful Docker + systemd，一套标准版共享实例；提供
+  openEuler 24.03 x86_64/aarch64 包，以及麒麟 V10 ARM64 试用包。
 
-> **安装包已产出（v13，当前交付）**：`dist\WeKnora-Lite-Setup-v0.9.1-mcp2.exe`（1.38 GB，
-> SHA256 `501a6fafca3ab0e1600070a5eb883db743e55a225ae115cbc38d5cc35a3399ed`）。
-> 内含 WeKnora Lite + docreader（WSL 发行版 2.58 GB + WSL 运行时 351 MB）+ 安装脚本
-> + 分词词典 `dict\`（修复换机启动 panic）+ DSH 插件 0.5.1 + MCP 接入 bundle 模板；
-> 首次安装若启用了 WSL 功能会要求重启一次，重启后自动继续导入。
-> 构建过程与已知缺口见 [`docs/构建记录-v0.9.1.md`](docs/构建记录-v0.9.1.md)。
+## 当前产物
 
-> **Linux 共享版首版包**：`dist\WeKnora-Linux-x86_64-v0.9.1-offline.run`
-> （root 安装，一套标准版共享实例，含专用 Docker 引擎和离线镜像）。安装说明见
-> [`installer/linux/docs/README-Linux.md`](installer/linux/docs/README-Linux.md)，方案见
-> [`docs/Linux-标准版共享部署方案.md`](docs/Linux-标准版共享部署方案.md)。
-> 这是面向 openEuler 24.03 x86_64 的首版试用包；compose 栈、开户、重启持久化已在
-> Linux 容器环境验证，完整的 systemd/专用 Docker 安装流程仍需目标机实测。
+| 形态 | 包 | SHA256 |
+|---|---|---|
+| Windows Lite（v13） | `dist\WeKnora-Lite-Setup-v0.9.1-mcp2.exe` | `501a6fafca3ab0e1600070a5eb883db743e55a225ae115cbc38d5cc35a3399ed` |
+| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `9daf4b942a7ec98cb7bd668374c6ba0df236882901488e55f019657222de508b` |
+| Linux 共享 openEuler x86_64 | `dist\WeKnora-Linux-x86_64-v0.9.1-offline.run` | `919e9475ee52e302712a9e2ffb964cc928c6743f42d48dcdd4bd564d19d242f6` |
+| Linux 共享 openEuler aarch64 | `dist\WeKnora-Linux-aarch64-v0.9.1-offline.run` | `b2253ad7c5eefafc76db8912751880f6ca0e20cae61554912ddbebb9d4ad5f11` |
+| Linux 共享 麒麟 V10 ARM64 试用 | `dist\WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run` | `59ba25963a22d7ae82a1564afc052e24d40f05265843352f4dab3e72567f8e9b` |
 
-> **Windows 共享版首版包**：`dist\WeKnora-Shared-Setup-v0.9.1.exe`
-> （WSL2 + 同一套标准版镜像，一台 Windows 机器上一套共享实例，所有 Windows 用户
-> 通过 127.0.0.1 访问）。安装说明见
-> [`installer/windows-shared/docs/README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)。
-> 这是新包，不是原来的 WeKnora Lite 每用户安装包；Linux 共享版的 Docker 栈已在
-> WSL 中实测，Windows 安装器的 WSL 导入、启动任务和跨用户端口转发仍需目标机实测。
+Linux/Windows 共享包在 `dist` 同目录有对应的 `.sha256` 校验文件。Lite 当前 v13 包的
+构建与校验信息见 [`docs/构建记录-v0.9.1.md`](docs/构建记录-v0.9.1.md)。
+
+- Windows 共享版安装说明：
+  [`installer/windows-shared/docs/README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)。包内含
+  WSL2 启动任务、`host.docker.internal` 动态映射，以及把 Windows 本机 LM Studio 的
+  `1234` 端口桥接到 WSL 的启动逻辑（LM Studio 可以只监听 `127.0.0.1:1234`）。
+- Linux 共享版安装说明：
+  [`installer/linux/docs/README-Linux.md`](installer/linux/docs/README-Linux.md)。包内含
+  `weknora-host-bridge.service`，把 Docker `host-gateway` 的 `1234` 转发到 Linux
+  宿主机的 `127.0.0.1:1234`；安装器会自动选择 cgroup v1/v2 驱动，并对麒麟
+  KYSEC/SELinux 给出预检提示。麒麟 V10 ARM64 仍是试用目标，尚未在目标机实测。
+- Linux 方案与支持矩阵：
+  [`docs/Linux-标准版共享部署方案.md`](docs/Linux-标准版共享部署方案.md)。
+
+## Lite 版说明
 
 用 WeKnora 官方 **Lite 单二进制**（SQLite + 内存队列 + 自带前端）做载体，
 配一个**按 Windows 用户启动**的 PowerShell 启动器：
@@ -51,12 +60,12 @@ D:\weknora
 │  ├─ 气隙单机部署.md               完全离线：离线总包、WSL 预烤、模型与内存预算
 │  ├─ 模型接入约定.md               推理服务已就绪时：端点/模型名/维度怎么给 WeKnora
 │  ├─ 安装与使用手册.md             完整安装流程、排障、用户使用与常见问题
-│  ├─ Linux-Docker方案设计.md        Linux 目标：离线 .run 包、每用户 rootless Docker、数据目录
-│  ├─ Linux-标准版共享部署方案.md     需要共享空间时：root 安装、单实例标准版、系统级 Docker
+│  ├─ Linux-Docker方案设计.md        Linux 旧方案：离线 .run、每用户 rootless Docker（未采用/存档）
+│  ├─ Linux-标准版共享部署方案.md     当前 Linux 共享方案：root 安装、单实例标准版、系统级 Docker
 │  └─ 服务器模式-方案设计.md        备选：一台机器当服务器，多人浏览器访问（已存档）
 ├─ build\
 │  ├─ build-lite-windows.ps1       一键构建：前端 → Go(CGO) → payload → 安装包
-│  ├─ build-linux-package.sh       Linux 离线包构建（需 Docker 构建机）
+│  ├─ build-linux-package.sh       Linux 离线包构建（需 Go；镜像可来自缓存或 Docker 构建机）
 │  ├─ build-windows-wsl-package.ps1 Windows 共享包构建（WSL2 + Inno Setup）
 │  ├─ build-docreader-rootfs.ps1   制作 docreader 的 WSL rootfs（PDF/Office 解析）
 │  ├─ fetch-tools.ps1              下载 Go / Node / w64devkit 到 .tools\
@@ -74,7 +83,7 @@ D:\weknora
 │  └─ （生成步骤见其 README）
 └─ installer\
    ├─ weknora-lite.iss             安装器（维护菜单、停实例、覆盖升级）
-   ├─ linux\                       Linux 共享标准版安装包源（compose/脚本/systemd/文档）
+   ├─ linux\                       Linux 共享版安装包源（compose/脚本/systemd/hostbridge/文档）
    ├─ windows-shared\              Windows/WSL2 共享标准版安装器、脚本和文档
    ├─ config\builtin_models.yaml   可选：预置模型
    ├─ scripts\                     用户会话里执行的脚本
@@ -95,10 +104,10 @@ D:\weknora
    └─ server-mode\                 备选形态的脚本（不打进默认安装包）
 ```
 
-## 五步走
+## Lite 版构建五步走
 
 ```powershell
-# 1. 构建机（Win x64，联网）：Go 1.26 + MSYS2 mingw-w64 gcc + Node 22 + Inno Setup 6.3
+# 1. 构建机（Win x64，联网）：Go 1.27.5 + w64devkit 2.12.0 + Node 22.24.0 + Inno Setup 6.7.3
 #    详见 docs\构建手册.md
 
 # 2. 取源码
@@ -108,31 +117,46 @@ git clone --depth 1 https://github.com/Tencent/WeKnora.git D:\src\WeKnora
 cd D:\weknora
 .\build\build-lite-windows.ps1 -SourceDir D:\src\WeKnora -Version v0.9.1
 
-# 4. 目标机：管理员运行 dist\WeKnora-Lite-Setup-v0.9.1.exe
+# 4. 目标机：管理员运行 dist 下当前 Lite 安装包（当前交付为 …-mcp2.exe）
 
 # 5. 每个 Windows 账号首次用 DSH 时自动拉起（无弹窗、无页面）
 ```
 
-## 状态与风险
+## 共享版构建
 
-已做：
+Linux 共享包要求构建机有 Go；Docker 镜像可以使用缓存，也可以从可联网的 Docker
+构建机拉取。x86_64、openEuler aarch64 与麒麟 V10 ARM64 分别构建：
 
-- 九个 PowerShell 脚本通过语法解析；配置模板渲染、占位符完整性、脚本编码（UTF-8 with BOM）已校验；
-- `provision.ps1` 用模拟 WeKnora API 实跑：注册→登录→建 Key→落盘→二次运行幂等跳过，均通过；
-- DSH 插件已安装并激活（`application: applied`），工具注册成功；未装 WeKnora 时
-  `knowledge_bases` 返回明确错误（已实测），真实链路待目标机联调；
-- `model-config.ps1` 用模拟推理服务实跑通过：正常路径生成 `builtin_models.yaml`（实测 1024 维）、
-  维度不符与模型缺失两种情况都能正确失败退出；
-- 安装器 `.iss` 结构做过静态检查（section、`{code:}`、`{#define}` 引用一致）。
+```bash
+./build/build-linux-package.sh --arch x86_64
+./build/build-linux-package.sh --arch aarch64
+./build/build-linux-package.sh --arch aarch64 --flavor KylinV10
+```
 
-未做（本机无 Go/Node/Inno Setup、外网受限）：
+Windows 共享包需要 Inno Setup，构建命令见
+[`build/build-windows-wsl-package.ps1`](build/build-windows-wsl-package.ps1)；
+当前 `dist` 中的 Windows 共享包已经使用自签名证书签名。
 
-- **安装器未编译过**，Go 二进制未构建过——首次出包请按《构建手册》第 5 节逐项校验；
-- 最大的一条待验证假设：**`ENV_FILE` 环境变量确实让 Lite 读取用户目录里的配置**（官方文档写明支持，
-  但必须实测 DB 是否落在用户选定目录）。
+## 当前验证状态
 
-主要边界见 [`docs/方案设计.md`](docs/方案设计.md) 第 8 节：首次注册账号、数据目录不能放网络盘、
-未签名 exe 可能被杀软拦、多人同时在线时每人一份内存。
+- **Lite 版**：当前 v13 安装包已产出，SHA256 见上表；包含 WeKnora Lite、docreader、
+  分词词典、DSH 插件和 MCP bundle。构建过程、各版本验证和已知问题见
+  [`docs/构建记录-v0.9.1.md`](docs/构建记录-v0.9.1.md)。
+- **Windows 共享版**：本机安装实例已验证计划任务、端口转发、5 个容器、Web UI、
+  文档解析、LM Studio 桥接和任务/WSL 重启恢复；当前安装包已重新签名。新机器上的干净
+  安装流程仍建议按
+  [`README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)
+  做一次验收。
+- **Linux 共享版**：compose 栈与 Linux 主机 LM Studio 桥接已在 WSL/Docker 环境验证；
+  完整的 systemd/专用 Docker 安装流程仍需在 openEuler 24.03 或麒麟 V10 目标机实测。
+- **麒麟 V10 ARM64 试用包**：已构建 aarch64 包；安装器会按 cgroup 版本选择 Docker
+  驱动，并对 KYSEC/SELinux 给出预检提示。麒麟实机上的 KYSEC `exectl`、64K 页内核、
+  iptables 后端以及 Docker 29 与 4.19 内核兼容性尚未验证。
 
-**复杂 PDF 是硬约束**：Lite 不带 PDF 解析器，必须外接 docreader（推荐跑在 WSL2 或内网 Linux），
-否则 PDF 上传直接失败。选型与落地步骤见 [`docs/docreader-接入方案.md`](docs/docreader-接入方案.md)。
+Lite 版的主要边界见 [`docs/方案设计.md`](docs/方案设计.md) 第 8 节：首次注册账号、
+数据目录不能放网络盘、未签名 exe 可能被杀软拦、多人同时在线时每人一份内存。
+
+**复杂 PDF**：当前 v13 Lite 安装包已包含 docreader 的 WSL 发行版（见构建记录），
+可直接解析 PDF/Office；只有当自行裁剪或重新构建的 Lite 包未带 docreader 时，才需要按
+[`docs/docreader-接入方案.md`](docs/docreader-接入方案.md) 外接。Linux/Windows 共享
+标准版本身已包含 docreader。
