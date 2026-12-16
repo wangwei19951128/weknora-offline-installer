@@ -105,7 +105,7 @@ cp -f "$COMPOSE_CACHE" "$PAYLOAD/bin/docker-compose"
 cp -f "$ROOT/installer/linux/bin/weknora" "$PAYLOAD/bin/weknora"
 (cd "$ROOT/installer/linux/hostbridge" && \
   CGO_ENABLED=0 GOOS=linux GOARCH="$DOCKER_PLATFORM" \
-  go build -trimpath -ldflags "-s -w" -o "$PAYLOAD/bin/weknora-host-bridge" .)
+  go build -trimpath -buildvcs=false -ldflags "-s -w" -o "$PAYLOAD/bin/weknora-host-bridge" .)
 cp -f "$ROOT/installer/linux/compose/docker-compose.yml" "$PAYLOAD/compose/"
 cp -f "$ROOT/installer/linux/config/config.yaml" "$PAYLOAD/config/"
 cp -f "$ROOT/installer/linux/scripts/"* "$PAYLOAD/scripts/"

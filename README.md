@@ -7,20 +7,23 @@
 - **Windows 共享标准版**：WSL2 + 标准版 Docker 栈，一台 Windows 机器一套共享实例，
   所有 Windows 用户通过 Web UI 访问。
 - **Linux 共享标准版**：专用 rootful Docker + systemd，一套标准版共享实例；提供
-  openEuler 24.03 x86_64/aarch64 包，以及麒麟 V10 ARM64 试用包。
+  openEuler 24.03 x86_64/aarch64 包，以及麒麟 V10 x86_64/ARM64 试用包。
 
 ## 当前产物
 
 | 形态 | 包 | SHA256 |
 |---|---|---|
 | Windows Lite（v13） | `dist\WeKnora-Lite-Setup-v0.9.1-mcp2.exe` | `501a6fafca3ab0e1600070a5eb883db743e55a225ae115cbc38d5cc35a3399ed` |
-| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `9daf4b942a7ec98cb7bd668374c6ba0df236882901488e55f019657222de508b` |
-| Linux 共享 openEuler x86_64 | `dist\WeKnora-Linux-x86_64-v0.9.1-offline.run` | `919e9475ee52e302712a9e2ffb964cc928c6743f42d48dcdd4bd564d19d242f6` |
-| Linux 共享 openEuler aarch64 | `dist\WeKnora-Linux-aarch64-v0.9.1-offline.run` | `b2253ad7c5eefafc76db8912751880f6ca0e20cae61554912ddbebb9d4ad5f11` |
-| Linux 共享 麒麟 V10 ARM64 试用 | `dist\WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run` | `59ba25963a22d7ae82a1564afc052e24d40f05265843352f4dab3e72567f8e9b` |
+| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `cd578001e4d014777a8acef7ddc351e9e26a4d6230e7790ea19893e2ede27490` |
+| Linux 共享 openEuler x86_64 | `dist\WeKnora-Linux-x86_64-v0.9.1-offline.run` | `952d947b6e30053a84fa67fd142960707859d4cda39a05e176a72e01b7c313a1` |
+| Linux 共享 openEuler aarch64 | `dist\WeKnora-Linux-aarch64-v0.9.1-offline.run` | `00269d766903720781e119a8b64413ede1044a01fd9744da36ac986998ea1f2f` |
+| Linux 共享 麒麟 V10 x86_64 试用 | `dist\WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run` | `2b085484444a89ebf6662d6712067e7033aec1b0495f6e30ca52f0b298346058` |
+| Linux 共享 麒麟 V10 ARM64 试用 | `dist\WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run` | `27df63e97d1c490281b756463b06c2675563072a4c2cd2e9d82c7936780df305` |
 
 Linux/Windows 共享包在 `dist` 同目录有对应的 `.sha256` 校验文件。Lite 当前 v13 包的
 构建与校验信息见 [`docs/构建记录-v0.9.1.md`](docs/构建记录-v0.9.1.md)。
+本次 Windows/Linux 全部目标的重新构建和打包内容检查见
+[`docs/安装包打包流程验证记录-2026-12-17.md`](docs/安装包打包流程验证记录-2026-12-17.md)。
 
 - Windows 共享版安装说明：
   [`installer/windows-shared/docs/README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)。包内含
@@ -30,7 +33,7 @@ Linux/Windows 共享包在 `dist` 同目录有对应的 `.sha256` 校验文件�
   [`installer/linux/docs/README-Linux.md`](installer/linux/docs/README-Linux.md)。包内含
   `weknora-host-bridge.service`，把 Docker `host-gateway` 的 `1234` 转发到 Linux
   宿主机的 `127.0.0.1:1234`；安装器会自动选择 cgroup v1/v2 驱动，并对麒麟
-  KYSEC/SELinux 给出预检提示。麒麟 V10 ARM64 仍是试用目标，尚未在目标机实测。
+  KYSEC/SELinux 给出预检提示。麒麟 V10 x86_64/ARM64 仍是试用目标，尚未在目标机实测。
 - Linux 方案与支持矩阵：
   [`docs/Linux-标准版共享部署方案.md`](docs/Linux-标准版共享部署方案.md)。
 
@@ -125,11 +128,12 @@ cd D:\weknora
 ## 共享版构建
 
 Linux 共享包要求构建机有 Go；Docker 镜像可以使用缓存，也可以从可联网的 Docker
-构建机拉取。x86_64、openEuler aarch64 与麒麟 V10 ARM64 分别构建：
+构建机拉取。openEuler 通用包和麒麟 V10 试用包分别按 x86_64/aarch64 构建：
 
 ```bash
 ./build/build-linux-package.sh --arch x86_64
 ./build/build-linux-package.sh --arch aarch64
+./build/build-linux-package.sh --arch x86_64 --flavor KylinV10
 ./build/build-linux-package.sh --arch aarch64 --flavor KylinV10
 ```
 
@@ -149,7 +153,7 @@ Windows 共享包需要 Inno Setup，构建命令见
   做一次验收。
 - **Linux 共享版**：compose 栈与 Linux 主机 LM Studio 桥接已在 WSL/Docker 环境验证；
   完整的 systemd/专用 Docker 安装流程仍需在 openEuler 24.03 或麒麟 V10 目标机实测。
-- **麒麟 V10 ARM64 试用包**：已构建 aarch64 包；安装器会按 cgroup 版本选择 Docker
+- **麒麟 V10 x86_64/ARM64 试用包**：已构建 x86_64/aarch64 包；安装器会按 cgroup 版本选择 Docker
   驱动，并对 KYSEC/SELinux 给出预检提示。麒麟实机上的 KYSEC `exectl`、64K 页内核、
   iptables 后端以及 Docker 29 与 4.19 内核兼容性尚未验证。
 

@@ -1,4 +1,4 @@
-# WeKnora Linux 共享版离线安装包（openEuler 24.03 / 麒麟 V10 ARM64 试用）
+# WeKnora Linux 共享版离线安装包（openEuler 24.03 / 麒麟 V10 x86_64/ARM64 试用）
 
 本包是一套 **rootful 专用 Docker + WeKnora 标准版共享实例**：
 
@@ -12,12 +12,12 @@
 
 > 本版是试用包。WeKnora 标准版 compose 栈、健康检查和开户脚本已在
 > Docker Desktop 的 Linux 容器环境上验证；**完整的 root 安装流程仍需在 openEuler
-> 24.03 或麒麟 V10 目标机上实测**。提供 x86_64 与 aarch64 包；麒麟 V10 仅提供
-> ARM64 试用包，麒麟 V10 的实机、KYSEC 和安全策略尚未验证；统信 UOS 尚未纳入本包。
+> 24.03 或麒麟 V10 目标机上实测**。提供 x86_64 与 aarch64 包；麒麟 V10 提供
+> x86_64 与 ARM64 试用包，麒麟 V10 的实机、KYSEC 和安全策略尚未验证；统信 UOS 尚未纳入本包。
 
 ## 1. 前置条件
 
-- openEuler 24.03 LTS x86_64/aarch64，或银河麒麟 V10 ARM64（4.19 内核、cgroup
+- openEuler 24.03 LTS x86_64/aarch64，或银河麒麟 V10 x86_64/ARM64（4.19 内核、cgroup
   v1 或 v2，systemd 正常）试用；
 - root 权限；
 - 至少约 20–30 GB 可用磁盘（包本体 + 解压临时目录 + 镜像库 + 数据）；
@@ -32,10 +32,11 @@
 - 安装器会检测 cgroup 版本：cgroup v2 使用 `systemd` cgroup 驱动，麒麟 V10
   常见的 cgroup v1 使用 `cgroupfs` 驱动；日志中会打印检测结果。
 
-### 银河麒麟 V10 ARM64 试用说明
+### 银河麒麟 V10 x86_64/ARM64 试用说明
 
-- 使用 `WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run`；该包是 ARM64、
-  内核 4.19 V10 的试用目标，尚未在麒麟 V10 实机完成整套验证；
+- x86_64 使用 `WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run`，ARM64 使用
+  `WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run`；两包都是内核 4.19 V10 的
+  试用目标，尚未在麒麟 V10 实机完成整套验证；
 - 麒麟 V10 使用 cgroup v1 时，安装器自动选择 `cgroupfs` Docker 驱动，不需要
   手工修改 daemon.json；安装日志会显示 `cgroup_driver=...`；
 - 安装包固定使用 Docker Engine 29.7.2，不随系统升级。Docker 29 在 2029-05 前
@@ -52,7 +53,8 @@
 
 把对应架构的安装包拷到目标机后（openEuler x86_64 为
 `WeKnora-Linux-x86_64-v0.9.1-offline.run`，openEuler aarch64 为
-`WeKnora-Linux-aarch64-v0.9.1-offline.run`，麒麟 V10 ARM64 为
+`WeKnora-Linux-aarch64-v0.9.1-offline.run`，麒麟 V10 x86_64 为
+`WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run`，麒麟 V10 ARM64 为
 `WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run`）：
 
 ```bash
@@ -202,7 +204,7 @@ sudo weknora uninstall --purge-data --yes  # 同时删除数据根（不可恢�
 
 ## 8. 首版已知限制
 
-- 支持 x86_64 与 aarch64 的 openEuler 24.03 尝试；另提供麒麟 V10 ARM64 试用包，
+- 支持 x86_64 与 aarch64 的 openEuler 24.03 尝试；另提供麒麟 V10 x86_64/ARM64 试用包，
   但麒麟 V10 实机、KYSEC、cgroup v1 和 64K 页内核尚未验证；统信 UOS 未包含；
 - 必须使用本包安装的专用 rootful Docker daemon，不能配置成无 Docker/rootless；
 - 安装器要求主机有 `iptables`、`curl`、systemd；缺少时会在 preflight 阶段停止；

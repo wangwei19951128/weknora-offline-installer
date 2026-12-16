@@ -3,7 +3,7 @@
 ## 当前安装包
 
 - 文件：`dist\WeKnora-Shared-Setup-v0.9.1.exe`
-- SHA256：`9daf4b942a7ec98cb7bd668374c6ba0df236882901488e55f019657222de508b`
+- SHA256：`cd578001e4d014777a8acef7ddc351e9e26a4d6230e7790ea19893e2ede27490`
 - 图标：使用 WeKnora 官方桌面应用图标
   （`cmd/desktop/build/appicon.png` 生成的多尺寸 `weknora.ico`）；
   安装程序、开始菜单快捷方式和卸载项都使用该图标。
