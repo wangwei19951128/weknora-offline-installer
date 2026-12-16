@@ -1,0 +1,8 @@
+- insert:
+    - id: weknora
+      name: '@weknora/dsh-weknora'
+      config:
+        installDir: 'C:\Program Files\WeKnora Lite'
+        autoStart: true
+        startTimeoutSec: 120
+        stopOnDispose: true

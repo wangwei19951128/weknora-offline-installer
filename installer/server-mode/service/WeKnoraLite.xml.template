@@ -1,0 +1,33 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<!--
+  WinSW 服务定义模板，由 installer\scripts\configure.ps1 渲染后写到
+  <安装目录>\service\WeKnoraLite.xml。
+  占位符：@@SERVICE_ID@@ / @@SERVICE_NAME@@ / @@APP_DIR@@ / @@DATA_DIR@@ / @@PORT@@
+-->
+<service>
+  <id>@@SERVICE_ID@@</id>
+  <name>@@SERVICE_NAME@@</name>
+  <description>WeKnora Lite 知识库服务（SQLite，无需 Docker）</description>
+
+  <executable>@@APP_DIR@@\WeKnora-lite.exe</executable>
+  <workingdirectory>@@APP_DIR@@</workingdirectory>
+
+  <startmode>Automatic</startmode>
+  <delayedAutoStart>true</delayedAutoStart>
+
+  <!-- 崩溃/异常退出自动重启 -->
+  <onfailure action="restart" delay="10 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>30 sec</stoptimeout>
+
+  <!-- 日志：stdout/stderr 按大小滚动，保留 8 个文件 -->
+  <logpath>@@DATA_DIR@@\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+
+  <env name="GIN_MODE" value="release"/>
+  <env name="TZ" value="Asia/Shanghai"/>
+  <env name="ENV_FILE" value="@@APP_DIR@@\.env.lite"/>
+</service>

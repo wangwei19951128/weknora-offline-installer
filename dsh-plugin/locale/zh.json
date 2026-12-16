@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "WeKnora 知识库",
+    "description": "在后台拉起本机 WeKnora Lite 引擎，给智能体提供知识库列表、建库、上传与检索工具；不显示 WeKnora 页面。",
+    "detail": "docs/DETAIL.md"
+  }
+}

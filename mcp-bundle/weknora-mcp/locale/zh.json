@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "WeKnora MCP 接入",
+    "description": "通过本机 WeKnora 的 MCP 端点检索知识库：列库、检索、正则搜分块、读整篇文档、带引用的问答，以及 wiki 浏览。",
+    "detail": "README.md"
+  }
+}

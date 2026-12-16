@@ -1,0 +1,179 @@
+# WeKnora Shared Windows 安装包（WSL2 + 标准版共享实例）
+
+这个安装包在 Windows 上安装**一套** WeKnora 标准版共享实例，供同一台 Windows
+机器上的多个系统用户共用。应用层与 Linux 共享版一致：同一个标准版镜像、
+PostgreSQL/ParadeDB、Redis、docreader、Web UI、空间成员、组织/共享空间和
+知识库共享。
+
+> 首版说明：这是 WSL2 承载的标准版共享包，不依赖 Docker Desktop。WeKnora
+> 的 compose 栈、管理员开户、WSL 导入、启动任务和端口转发已在本机管理员环境
+> 验证；**跨 Windows 用户访问仍需在目标环境确认**。
+
+## 1. 前置条件
+
+- Windows 10（2004/19041 及以上，建议 21H2+）或 Windows 11，x64；
+- 管理员权限；
+- CPU 虚拟化（VT-x/AMD-V）已在 BIOS/UEFI 中开启；
+- 安装器会在需要时启用 WSL2 功能并安装随包的 WSL 运行时 MSI；
+  若启用功能需要重启，重启后用同一个管理员账号再次运行安装包；
+- 目标盘至少 20–30 GB 可用空间，数据目录必须在本地固定磁盘（不要放网络盘）；
+- 不需要 Docker Desktop，不需要 Windows 容器。
+
+## 2. 安装
+
+管理员运行：
+
+```powershell
+.\WeKnora-Shared-Setup-v0.9.1.exe
+```
+
+安装向导会要求选择数据目录，默认 `C:\ProgramData\WeKnoraShared`。
+安装器会：
+
+1. 把随包的专用 WSL2 发行版导入 `<数据目录>\wsl`（VHDX 虚拟磁盘）；
+2. 在 WSL 中初始化 `/srv/weknora`、生成密钥、加载离线镜像、启动标准版服务；
+3. 生成管理员账号和密码；
+4. 注册名为 `WeKnoraShared` 的 Windows 计划任务，开机/管理员登录时启动服务；
+5. 通过 Windows 回环端口转发，把服务暴露给本机所有 Windows 用户。
+
+安装完成后：
+
+```text
+Web UI:   http://127.0.0.1:18080
+管理员:   <数据目录>\admin-login.txt（只有 Administrators/当前管理员可读）
+```
+
+默认端口为 18080/18081；如果安装时端口已被占用，安装器会自动选择空闲端口，
+实际端口写入 Web UI 和状态文件。如果 18080 被 WeKnora Lite 等程序占用，请以
+“Administrator credentials”或“Open WeKnora”快捷方式中的实际端口为准。
+
+## 3. 多个 Windows 用户如何共享
+
+- 所有 Windows 用户打开同一个 `http://127.0.0.1:<UI端口>`；
+- 每个 Windows 用户使用自己的 WeKnora 账号，不使用共享的全权 API Key；
+- 管理员在 WeKnora 里创建一个团队空间，把用户作为成员加入，即共享该空间的
+  知识库；跨空间共享则建“组织（共享空间）”，把知识库共享到组织；
+- 普通 Windows 用户不需要管理员权限、不需要 WSL、不需要 Docker；他们只能通过
+  页面/API 按 WeKnora 权限访问；服务器的数据库和文件都在管理员目录下的 VHDX 中，
+  普通用户不能用资源管理器读取；
+- root/管理员始终可以读全部服务端数据；这是共享实例的边界。
+
+注意：**不要给每个 Windows 用户各导入一个 WSL 发行版**，那样是各自独立的数据库，
+互相不能原生共享。必须公用安装器创建的这一个实例。
+
+## 4. 数据与备份
+
+```text
+<数据目录>\
+  wsl\ext4.vhdx           WSL 发行版和数据（WeKnora 数据在 VHD 内的 /srv/weknora）
+  admin-login.txt         管理员登录信息（受限 ACL）
+  logs\                   安装和启动任务日志
+  backups\                备份包
+```
+
+数据在管理员选择的目录里的 WSL ext4 虚拟磁盘中，而不是散落的 Windows 文件。
+这样做是因为 PostgreSQL/Redis 直接绑定到 NTFS 目录容易遇到权限、锁和性能问题。
+
+```powershell
+# 停服务、打包 /srv/weknora、再启动（备份包在 <数据目录>\backups）
+powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\scripts\weknora-windows.ps1" backup
+```
+
+备份包含数据库、上传文件、配置和密钥，请按机密文件保管。
+
+## 5. 日常管理
+
+```powershell
+$cli = "C:\Program Files\WeKnora Shared\scripts\weknora-windows.ps1"
+powershell -ExecutionPolicy Bypass -File $cli info
+powershell -ExecutionPolicy Bypass -File $cli status
+powershell -ExecutionPolicy Bypass -File $cli start
+powershell -ExecutionPolicy Bypass -File $cli stop
+powershell -ExecutionPolicy Bypass -File $cli restart
+powershell -ExecutionPolicy Bypass -File $cli open
+powershell -ExecutionPolicy Bypass -File $cli credentials
+powershell -ExecutionPolicy Bypass -File $cli logs
+powershell -ExecutionPolicy Bypass -File $cli backup
+```
+
+启动/停止/备份需要管理员 PowerShell。`open` 打开 Web UI，`credentials` 打印
+管理员凭据。服务由计划任务 `WeKnoraShared` 管理；安装器默认使用 **S4U**
+（不保存密码）在该管理员账号下运行，因此该 Windows 账号不能被禁用/删除。
+如果目标策略不允许 S4U，管理员可以用自己的密码重新注册任务：
+
+```powershell
+$secure = Read-Host -AsSecureString
+$plain = (New-Object System.Net.NetworkCredential('', $secure)).Password
+powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\scripts\install-windows-shared.ps1" `
+  -InstallDir "C:\Program Files\WeKnora Shared" -DataDir "<数据目录>" -TaskPassword $plain
+Remove-Variable plain, secure
+```
+
+### 访问 Windows 上的 LM Studio
+
+启动任务会自动把 Windows 的 `127.0.0.1:1234`（LM Studio 默认 API 端口）
+桥接到 WSL，并让容器内的 `host.docker.internal` 始终指向 Windows 宿主机。
+这个映射在每次 WSL 启动时重新计算，不需要手工填写会变化的 Windows IP。
+
+- 在 LM Studio 里加载 Embedding 模型并启动本地服务器即可，**不需要**打开
+  “Serve on Local Network”，LM Studio 可以继续只监听 Windows 的 `127.0.0.1:1234`；
+- WeKnora 的模型配置里，Embedding（以及需要时 LLM）Base URL 填
+  `http://host.docker.internal:1234/v1`；
+- 该桥接只监听 Windows 的 WSL 虚拟网卡地址，防火墙规则只放行 `172.16.0.0/12`
+  （WSL 使用的私有网段）；
+- 启动任务退出时桥接会移除。当前桥接端口固定为 `1234`；如果修改 LM Studio
+  监听端口，需要同步修改启动任务里的桥接端口。
+
+## 6. 卸载 / 删除数据
+
+在“应用和功能”里卸载或运行安装目录的卸载程序。卸载时会弹出一个确认框：
+
+> **Delete all WeKnora data too?**（同时删除全部 WeKnora 数据吗？）
+
+默认按钮是 **No**：
+
+- **Yes**：删除 `WeKnoraShared` 计划任务、端口转发，停止并注销
+  `WeKnoraShared` WSL 发行版，删除整个数据目录（知识库、文件、密钥、备份）
+  和安装状态；不可恢复。程序文件随后由卸载程序删除。
+- **No**：删除计划任务、端口转发和程序文件，**保留** WSL 发行版、数据目录、
+  知识库数据和安装状态，便于以后重装恢复。
+
+两种选择都会停止正在运行的 WSL 实例。静默卸载（`/SILENT`、`/VERYSILENT`）
+不会弹框，等同默认的 **No**（保留数据）。
+
+也可以先手工彻底删除（适合脚本化或静默环境）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\scripts\weknora-windows.ps1" purge -Yes
+```
+
+`purge` 会注销 `WeKnoraShared` WSL 发行版并删除数据目录，不可恢复。执行前先备份。
+之后再运行卸载程序删除程序文件；卸载框里选 No 即可，因为数据已经删掉了。
+
+## 7. 已知限制
+
+- 只支持 Windows 10/11 x64 + WSL2；Windows Server 的 WSL2 支持差异较大，服务器
+  场景建议直接用 Linux 共享版虚拟机/物理机；
+- 只能本机 Windows 用户通过回环访问；要让局域网其他机器访问，需要额外配置
+  Windows 端口转发/防火墙以及可访问的 `FRONTEND_BASE_URL`，首版未自动开放；
+- 多个 Windows 机器各自安装是独立实例，不能自动共享知识库；跨机器共享请统一
+  连接一台 Linux 共享服务器；
+- 当前 Linux 包和本 Windows 包都**尚未包含**标准版多空间/共享的 DSH 插件适配；
+  本版先用官方 Web UI 验证共享空间和知识库共享；
+- 不包含 TLS、AD/OIDC、LDAP；默认是可信内网的明文 HTTP；
+- 已有 Windows Lite 安装包是“每用户 Lite、无共享”的旧形态，可以和本包并存，
+  但两者不是同一个实例；本包不会迁移旧 Lite 的 SQLite 数据。
+- 安装器首版不会把已有 WSL 发行版原地升级到新版本：升级前请先备份，按发行
+  说明替换。
+
+## 8. 首次验证建议
+
+1. 用管理员运行安装器，完成后读取 `<数据目录>\admin-login.txt`；
+2. 用浏览器打开 `http://127.0.0.1:<UI端口>`，用管理员邮箱和密码登录；
+3. 配置对话模型和 Embedding 模型；
+4. 建团队空间，邀请另一个 Windows 用户注册/登录，并在另一个 Windows 账号下
+   打开同一个 Web UI 验证可见性；
+5. 上传一份 PDF，确认 docreader 解析和检索链路；
+6. 重启 Windows，确认计划任务自动拉起服务、数据和管理员账号仍在；
+7. 在“任务计划程序”里确认 `WeKnoraShared` 的状态；若没有启动，检查
+   `<数据目录>\logs\boot-task.log` 和 `logs\install.log`。

@@ -1,0 +1,6 @@
+# 本仓库同时包含 Linux 安装脚本（*.sh、installer/linux/*）和 Windows/PowerShell 脚本。
+# 统一按 LF 存取，避免 Windows 上 core.autocrlf=true 把 .sh 检出成 CRLF 导致 Linux 无法执行。
+* text=auto eol=lf
+
+# 二进制资源不做换行转换
+*.ico binary

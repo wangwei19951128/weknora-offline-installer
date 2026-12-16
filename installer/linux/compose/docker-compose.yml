@@ -1,0 +1,163 @@
+name: weknora
+
+services:
+  frontend:
+    image: wechatopenai/weknora-ui:v0.9.1
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "${WK_BIND_ADDRESS}:${FRONTEND_PORT}:80"
+    environment:
+      MAX_FILE_SIZE_MB: "${MAX_FILE_SIZE_MB}"
+      MAX_SKILL_BUNDLE_SIZE_MB: "${MAX_SKILL_BUNDLE_SIZE_MB}"
+      DEFAULT_LOCALE: "zh-CN"
+      MCP_BASE_URL: ""
+      APP_HOST: "app"
+      APP_PORT: "8080"
+      APP_SCHEME: "http"
+    networks:
+      - weknora
+
+  app:
+    image: wechatopenai/weknora-app:v0.9.1
+    restart: unless-stopped
+    depends_on:
+      - postgres
+      - redis
+      - docreader
+    ports:
+      - "${WK_BIND_ADDRESS}:${APP_PORT}:8080"
+    env_file:
+      - "${WK_DATA_DIR}/config/weknora.env"
+    environment:
+      TZ: "${TZ}"
+      GIN_MODE: "release"
+      LOG_LEVEL: "info"
+      AUTO_MIGRATE: "true"
+      DB_DRIVER: "postgres"
+      DB_HOST: "postgres"
+      DB_PORT: "5432"
+      DB_USER: "weknora"
+      DB_PASSWORD: "${DB_PASSWORD}"
+      DB_NAME: "weknora"
+      RETRIEVE_DRIVER: "postgres"
+      STREAM_MANAGER_TYPE: "redis"
+      REDIS_ADDR: "redis:6379"
+      REDIS_PASSWORD: "${REDIS_PASSWORD}"
+      STORAGE_TYPE: "local"
+      LOCAL_STORAGE_BASE_DIR: "/data/files"
+      DOCREADER_ADDR: "docreader:50051"
+      DOCREADER_TRANSPORT: "grpc"
+      GRPC_TLS_ENABLED: "false"
+      GRPC_AUTH_TOKEN: "${GRPC_AUTH_TOKEN}"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      OLLAMA_OPTIONAL: "${OLLAMA_OPTIONAL:-true}"
+      SYSTEM_AES_KEY: "${SYSTEM_AES_KEY}"
+      JWT_SECRET: "${JWT_SECRET}"
+      WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL: "${WEKNORA_BOOTSTRAP_SYSTEM_ADMIN_EMAIL}"
+      SSRF_WHITELIST_EXTRA: "${SSRF_WHITELIST_EXTRA:-searxng,qdrant,milvus,weaviate,doris-fe,doris-be,minio,host.docker.internal,127.0.0.1,localhost}"
+      MAX_FILE_SIZE_MB: "${MAX_FILE_SIZE_MB}"
+      WEKNORA_DOCREADER_CALL_TIMEOUT: "2h"
+      WEKNORA_DOCUMENT_PROCESS_TIMEOUT: "4h"
+      FRONTEND_BASE_URL: "${FRONTEND_BASE_URL}"
+    volumes:
+      - "${WK_DATA_DIR}/files:/data/files"
+      - "${WK_DATA_DIR}/config/config.yaml:/app/config/config.yaml:ro"
+    extra_hosts:
+      # In the Windows WSL package this is set at boot to the Windows host
+      # gateway; on a native Linux install it falls back to host-gateway.
+      - "host.docker.internal:${WK_WINDOWS_HOST_IP:-host-gateway}"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+    networks:
+      - weknora
+
+  docreader:
+    image: wechatopenai/weknora-docreader:v0.9.1
+    restart: unless-stopped
+    expose:
+      - "50051"
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    tmpfs:
+      - "/tmp:rw,nosuid,nodev,size=2g,mode=1777"
+    environment:
+      TZ: "${TZ}"
+      LOG_LEVEL: "info"
+      GRPC_AUTH_TOKEN: "${GRPC_AUTH_TOKEN}"
+      DOCREADER_IMAGE_OUTPUT_DIR: "/tmp/docreader"
+      MAX_FILE_SIZE_MB: "${MAX_FILE_SIZE_MB}"
+      DOCREADER_GRPC_MAX_WORKERS: "4"
+      DOCREADER_GRPC_MAX_FILE_SIZE_MB: "${MAX_FILE_SIZE_MB}"
+      DOCREADER_GRPC_PORT: "50051"
+      DOCREADER_PDF_RENDER_MAX_EDGE: "2000"
+      SSRF_WHITELIST_EXTRA: "${SSRF_WHITELIST_EXTRA:-host.docker.internal,127.0.0.1,localhost}"
+      DOCREADER_EXTERNAL_HTTP_PROXY: ""
+      DOCREADER_EXTERNAL_HTTPS_PROXY: ""
+    extra_hosts:
+      - "host.docker.internal:${WK_WINDOWS_HOST_IP:-host-gateway}"
+    healthcheck:
+      test: ["CMD", "grpc_health_probe", "-addr=localhost:50051"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    networks:
+      - weknora
+
+  postgres:
+    image: paradedb/paradedb:v0.25.11-pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: "weknora"
+      POSTGRES_PASSWORD: "${DB_PASSWORD}"
+      POSTGRES_DB: "weknora"
+      TZ: "${TZ}"
+    volumes:
+      - "${WK_DATA_DIR}/pgdata:/var/lib/postgresql/data"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+    stop_grace_period: 1m
+    networks:
+      - weknora
+
+  redis:
+    image: redis:7.0-alpine
+    restart: unless-stopped
+    command:
+      - "redis-server"
+      - "--appendonly"
+      - "yes"
+      - "--requirepass"
+      - "${REDIS_PASSWORD}"
+      - "--dir"
+      - "/data"
+    environment:
+      REDIS_PASSWORD: "${REDIS_PASSWORD}"
+      TZ: "${TZ}"
+    volumes:
+      - "${WK_DATA_DIR}/redis:/data"
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    networks:
+      - weknora
+
+networks:
+  weknora:
+    name: weknora

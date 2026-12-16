@@ -1,0 +1,28 @@
+[Unit]
+Description=WeKnora dedicated Docker Engine
+Documentation=file:///opt/weknora/docs/README-Linux.md
+After=network-online.target firewalld.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+Environment=PATH=/opt/weknora/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+RuntimeDirectory=weknora
+RuntimeDirectoryMode=0750
+ExecStartPre=/opt/weknora/scripts/prepare-docker.sh
+ExecStart=/opt/weknora/bin/dockerd --config-file /etc/weknora/daemon.json
+ExecReload=/bin/kill -s HUP $MAINPID
+TimeoutStartSec=0
+TimeoutStopSec=120
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=1048576
+LimitNPROC=infinity
+LimitCORE=infinity
+TasksMax=infinity
+Delegate=yes
+KillMode=process
+OOMScoreAdjust=-500
+
+[Install]
+WantedBy=multi-user.target

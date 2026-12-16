@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "WeKnora knowledge base",
+    "description": "Starts the local WeKnora Lite engine in the background and gives agents tools to list, create, upload into, and search knowledge bases. No WeKnora page is shown.",
+    "detail": "docs/DETAIL.md"
+  }
+}

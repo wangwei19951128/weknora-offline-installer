@@ -1,0 +1,16 @@
+# 由 installer\scripts\mcp-endpoint.ps1 渲染：其中的 URL 与 token 占位符会被替换成
+# 当前 Windows 账号实例的真实值，输出到
+# %LOCALAPPDATA%\WeKnora Lite\mcp-bundle\weknora-mcp\cordis.patch.yml
+#
+# 不要手工提交渲染后的 patch：里面有明文 token。
+- insert:
+    - id: mcp-weknora
+      name: '@deepseek-ai/dsh-mcp-client'
+      config:
+        serverName: weknora
+        transport: streamable-http
+        url: __MCP_URL__
+        headers:
+          Authorization: 'Bearer __MCP_TOKEN__'
+        toolCallTimeoutMs: 60000
+        failOnStartupError: false

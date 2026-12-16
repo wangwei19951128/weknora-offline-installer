@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "WeKnora MCP",
+    "description": "Reach the local WeKnora knowledge base through its MCP endpoint: list, search, grep chunks, read whole documents, ask cited questions, and browse the wiki.",
+    "detail": "README.md"
+  }
+}

@@ -1,0 +1,16 @@
+# 构建产物
+dist/
+installer/build-defines.iss
+
+# 构建机本地的工具链、上游源码克隆、缓存与一次性试验文件
+# （体积十几 GB，且都能按 docs/构建手册.md 重新生成，不入版本库）
+/.build/
+/.src/
+/.tmp/
+/.tools/
+
+# 构建机本地缓存
+*.log
+
+# MCP 接入 bundle 的端点 token（每台机器一份，由 mcp-bundle/README 生成步骤重建）
+mcp-bundle/weknora-mcp/cordis.patch.yml

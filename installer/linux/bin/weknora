@@ -1,0 +1,165 @@
+#!/bin/bash
+# WeKnora Linux management CLI (root-owned shared installation).
+set -euo pipefail
+
+PREFIX=/opt/weknora
+INSTANCE=/etc/weknora/instance.env
+DATA_ENV=""
+COMPOSE_BIN="$PREFIX/bin/docker-compose"
+COMPOSE_FILE="$PREFIX/compose/docker-compose.yml"
+DOCKER_HOST="unix:///run/weknora/docker.sock"
+export DOCKER_HOST
+
+if [ ! -r "$INSTANCE" ]; then
+  echo "WeKnora is not installed (missing $INSTANCE)" >&2
+  exit 1
+fi
+# shellcheck disable=SC1090
+. "$INSTANCE"
+DATA_ENV="${WK_DATA_DIR}/config/weknora.env"
+
+need_root() {
+  if [ "$(id -u)" -ne 0 ]; then
+    echo "This command requires root." >&2
+    exit 1
+  fi
+}
+
+compose() {
+  "$COMPOSE_BIN" --project-name weknora --env-file "$DATA_ENV" -f "$COMPOSE_FILE" "$@"
+}
+
+usage() {
+  cat <<'EOF'
+Usage: weknora <command> [options]
+
+  info                 Show URLs, data directory and maintenance file locations
+  status               Show service/container health
+  start                Start WeKnora (root)
+  stop                 Stop WeKnora containers; data and images are kept (root)
+  restart              Restart WeKnora (root)
+  logs [service]       Follow container logs, optionally one service (root)
+  backup               Stop, archive the data directory, then start again (root)
+  stack up|down        Internal: compose up/down used by systemd (root)
+  uninstall [--purge-data --yes]
+                       Remove program, units and image cache; data is kept unless
+                       --purge-data is given (root)
+  version              Show version
+EOF
+}
+
+cmd=${1:-}
+case "$cmd" in
+  ""|-h|--help|help) usage; exit 0 ;;
+  version) echo "WeKnora ${WK_VERSION:-unknown} (shared Linux installation)"; exit 0 ;;
+  info)
+    echo "WeKnora ${WK_VERSION:-unknown}"
+    echo "UI:        ${WK_UI_URL:-unknown}"
+    echo "API:       http://127.0.0.1:${APP_PORT}/api/v1"
+    echo "Data dir:  ${WK_DATA_DIR}"
+    echo "Admin:     ${WK_DATA_DIR}/secrets/admin-login.txt (root only)"
+    exit 0
+    ;;
+  status)
+    state=$(systemctl is-active weknora.service 2>/dev/null || true)
+    docker_state=$(systemctl is-active weknora-docker.service 2>/dev/null || true)
+    bridge_state=$(systemctl is-active weknora-host-bridge.service 2>/dev/null || true)
+    echo "weknora.service:        ${state:-unknown}"
+    echo "weknora-docker.service: ${docker_state:-unknown}"
+    echo "weknora-host-bridge:    ${bridge_state:-unknown}"
+    if [ -r "$DATA_ENV" ] && [ "$(id -u)" -eq 0 ]; then
+      compose ps 2>/dev/null || true
+    fi
+    if command -v curl >/dev/null 2>&1; then
+      if curl -fsS --max-time 5 "http://127.0.0.1:${APP_PORT}/health" >/dev/null 2>&1; then
+        echo "health: ok"
+      else
+        echo "health: not ready"
+      fi
+    fi
+    exit 0
+    ;;
+  start) need_root; systemctl start weknora.service; echo "started: ${WK_UI_URL:-}"; exit 0 ;;
+  stop) need_root; systemctl stop weknora.service; echo "stopped"; exit 0 ;;
+  restart) need_root; systemctl restart weknora.service; echo "restarted: ${WK_UI_URL:-}"; exit 0 ;;
+  logs)
+    need_root
+    shift || true
+    compose logs --tail=200 -f "$@"
+    exit 0
+    ;;
+  backup)
+    need_root
+    if [ -z "${WK_DATA_DIR:-}" ] || [ "$WK_DATA_DIR" = "/" ]; then
+      echo "invalid data directory" >&2; exit 1
+    fi
+    mkdir -p "$WK_DATA_DIR/backups"
+    chmod 0700 "$WK_DATA_DIR/backups"
+    ts=$(date +%Y%m%d-%H%M%S)
+    out="$WK_DATA_DIR/backups/weknora-data-${ts}.tar.gz"
+    was_active=$(systemctl is-active weknora.service 2>/dev/null || true)
+    systemctl stop weknora.service
+    status=0
+    tar -C "$(dirname "$WK_DATA_DIR")" \
+      --exclude="$(basename "$WK_DATA_DIR")/backups" \
+      -czf "$out" "$(basename "$WK_DATA_DIR")" || status=$?
+    chmod 0600 "$out" 2>/dev/null || true
+    if [ "$was_active" = "active" ]; then
+      systemctl start weknora.service
+    fi
+    if [ "$status" -ne 0 ]; then
+      echo "backup failed; see $out" >&2; exit "$status"
+    fi
+    echo "backup: $out"
+    exit 0
+    ;;
+  stack)
+    need_root
+    action=${2:-}
+    case "$action" in
+      up) compose up -d ;;
+      down) compose down --remove-orphans --timeout 120 ;;
+      *) echo "usage: weknora stack up|down" >&2; exit 64 ;;
+    esac
+    exit 0
+    ;;
+  uninstall)
+    need_root
+    shift || true
+    purge=0; yes=0
+    for a in "$@"; do
+      case "$a" in
+        --purge-data) purge=1 ;;
+        --yes) yes=1 ;;
+        *) echo "unknown option: $a" >&2; exit 64 ;;
+      esac
+    done
+    if [ "$purge" -eq 1 ] && [ "$yes" -ne 1 ]; then
+      echo "--purge-data also requires --yes" >&2; exit 64
+    fi
+    systemctl disable --now weknora.service 2>/dev/null || true
+    systemctl disable --now weknora-host-bridge.service 2>/dev/null || true
+    systemctl disable --now weknora-docker.service 2>/dev/null || true
+    rm -f /etc/systemd/system/weknora.service /etc/systemd/system/weknora-docker.service /etc/systemd/system/weknora-host-bridge.service
+    systemctl daemon-reload 2>/dev/null || true
+    rm -f /usr/local/bin/weknora
+    rm -f /etc/modules-load.d/weknora.conf /etc/sysctl.d/99-weknora.conf
+    rm -rf /opt/weknora /etc/weknora /var/lib/weknora /run/weknora
+    if [ "$purge" -eq 1 ]; then
+      case "$WK_DATA_DIR" in
+        ""|"/"|"/home"|"/root"|"/srv"|"/opt"|"/var"|"/usr")
+          echo "refusing to purge unsafe data path: $WK_DATA_DIR" >&2; exit 1 ;;
+      esac
+      rm -rf -- "$WK_DATA_DIR"
+      echo "removed program and data directory: $WK_DATA_DIR"
+    else
+      echo "program removed; data kept at: $WK_DATA_DIR"
+    fi
+    exit 0
+    ;;
+  *)
+    echo "unknown command: $cmd" >&2
+    usage >&2
+    exit 64
+    ;;
+esac

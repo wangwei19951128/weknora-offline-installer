@@ -1,0 +1,11 @@
+{
+  "_comment": "模型接入默认值。安装器会把它拷到 <安装目录>\\scripts\\models.defaults.json；每个 Windows 用户首次启动时读取本文件，调用 model-config.ps1 生成本用户的 builtin_models.yaml。",
+  "_comment_endpoint": "Ollama: http://127.0.0.1:11434 ；OpenAI 兼容（vLLM/LM Studio 等）: 填到 /v1 之前，如 http://127.0.0.1:8000",
+  "endpoint": "http://127.0.0.1:11434",
+  "protocol": "ollama",
+  "chatModel": "",
+  "embeddingModel": "",
+  "embeddingDim": 0,
+  "vlmModel": "",
+  "apiKey": ""
+}

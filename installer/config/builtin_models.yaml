@@ -1,0 +1,54 @@
+﻿# 构建期预置模型（可选）
+#
+# 保持下面的 `builtin_models: []` 不变时，构建脚本不会把它拷进安装包，
+# 也就是"装完由用户在界面里配模型"。
+#
+# 想让装完即用：把 [] 换成真实条目（可引用 .env.lite 里的变量），
+# 构建脚本会把它放到 <安装目录>\config\builtin_models.yaml，
+# 程序每次启动都会同步进 models 表、标记为内置，并对所有空间可见。
+#
+# 注意：从文件里删条目不会自动删库；本地 Ollama 的 dimension 必须是字面量。
+
+builtin_models: []
+
+# ---- 示例 A：内网 OpenAI 兼容网关 ----
+# builtin_models:
+#   - id: builtin-llm-default
+#     type: KnowledgeQA
+#     source: remote
+#     is_default: true
+#     name: qwen2.5-72b-instruct
+#     parameters:
+#       base_url: http://llm-gateway.corp.local/v1
+#       api_key: ${LLM_API_KEY}
+#       provider: openai
+#       context_window: 131072
+#
+#   - id: builtin-embedding-default
+#     type: Embedding
+#     source: remote
+#     is_default: true
+#     name: bge-m3
+#     parameters:
+#       base_url: http://llm-gateway.corp.local/v1
+#       api_key: ${EMBEDDING_API_KEY}
+#       provider: openai
+#       embedding_parameters:
+#         dimension: 1024
+#         truncate_prompt_tokens: 0
+#
+# ---- 示例 B：本机 Ollama（source=local，地址取自 OLLAMA_BASE_URL）----
+# builtin_models:
+#   - id: builtin-ollama-chat
+#     type: KnowledgeQA
+#     source: local
+#     is_default: true
+#     name: qwen2.5:7b
+#   - id: builtin-ollama-embedding
+#     type: Embedding
+#     source: local
+#     is_default: true
+#     name: bge-m3
+#     parameters:
+#       embedding_parameters:
+#         dimension: 1024

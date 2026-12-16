@@ -1,0 +1,18 @@
+[Unit]
+Description=WeKnora shared knowledge service
+Documentation=file:///opt/weknora/docs/README-Linux.md
+Requires=weknora-docker.service
+After=weknora-docker.service network-online.target
+Wants=network-online.target weknora-host-bridge.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=/opt/weknora/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/weknora/bin/weknora stack up
+ExecStop=/opt/weknora/bin/weknora stack down
+TimeoutStartSec=600
+TimeoutStopSec=300
+
+[Install]
+WantedBy=multi-user.target
