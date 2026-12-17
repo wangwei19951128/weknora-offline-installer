@@ -51,6 +51,16 @@ kysec_exec_enforcing() {
   return 1
 }
 
+# True when KYSEC status/management tooling is present. We also pre-mark files
+# when exec control is currently soft/off, so enabling it later does not break
+# the installed WeKnora service.
+kysec_tools_present() {
+  command -v getstatus >/dev/null 2>&1 ||
+    command -v kysecctl >/dev/null 2>&1 ||
+    command -v kysec_set >/dev/null 2>&1 ||
+    { command -v setfattr >/dev/null 2>&1 && grep -qi 'kylin' /etc/os-release 2>/dev/null; }
+}
+
 # Mark only WeKnora-owned files as exec-trusted. This does not disable KYSEC
 # globally. Prefer the Kylin tool; fall back to the per-file xattr used on
 # Kylin V10 SP1.
@@ -150,6 +160,12 @@ if kysec_exec_enforcing; then
     log "preflight: KYSEC exec control is enforcing; WeKnora files will be marked exec-trusted"
   else
     warn "KYSEC exec control is enforcing, but neither kysec_set nor setfattr is available; add /opt/weknora to the KYSEC exec whitelist or adjust KYSEC according to site policy, then rerun"
+  fi
+elif kysec_tools_present; then
+  if command -v kysec_set >/dev/null 2>&1 || command -v setfattr >/dev/null 2>&1; then
+    log "preflight: KYSEC tools detected; WeKnora files will be pre-marked exec-trusted"
+  else
+    warn "KYSEC tools detected but neither kysec_set nor setfattr is available; if KYSEC exec control is enabled, add /opt/weknora to the KYSEC exec whitelist before starting the stack"
   fi
 fi
 if command -v getenforce >/dev/null 2>&1; then
@@ -362,7 +378,7 @@ fi
 printf '%s\n' "$VERSION" > "$PREFIX/VERSION"
 ln -sf "$PREFIX/bin/weknora" /usr/local/bin/weknora
 
-if kysec_exec_enforcing; then
+if kysec_tools_present; then
   log "KYSEC: marking $PREFIX as exec-trusted"
   if ! kysec_trust_tree "$PREFIX"; then
     warn "KYSEC: could not mark $PREFIX as exec-trusted; add it to the KYSEC exec whitelist and rerun the installer"
@@ -507,7 +523,7 @@ done
 shopt -u nullglob
 [ "$image_count" -gt 0 ] || die "no image tar files found in payload"
 
-if kysec_exec_enforcing; then
+if kysec_tools_present; then
   log "KYSEC: marking Docker image data under $ENGINE_DIR as exec-trusted"
   if ! kysec_trust_tree "$ENGINE_DIR"; then
     warn "KYSEC: could not mark Docker image data as exec-trusted; containers may be blocked by KYSEC"

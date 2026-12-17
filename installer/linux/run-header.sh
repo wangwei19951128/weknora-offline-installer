@@ -47,5 +47,6 @@ fi
 exec_mode=0
 [ -f "$STAGE/install.sh" ] || { echo "package is corrupt: install.sh missing" >&2; exit 1; }
 chmod +x "$STAGE/install.sh" 2>/dev/null || true
-"$STAGE/install.sh" "$@"
+/bin/bash "$STAGE/install.sh" "$@"
+exit $?
 __WEKNORA_PAYLOAD__

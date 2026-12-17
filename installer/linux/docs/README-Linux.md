@@ -50,8 +50,13 @@
   `KySec status: enabled` / `exec control : enforcing`；安装器会识别该格式并
   给 `/opt/weknora` 以及 `/var/lib/weknora/engine` 下的自有文件打执行可信标记
   （优先 `kysec_set`，否则用 `setfattr security.kysec.exec=allowed`），不会关闭
-  KYSEC 总开关。若站点策略不允许或打标失败，安装器会警告，需要按单位策略手工
-  放行或调整 KYSEC 后再运行；
+  KYSEC 总开关。即使 KYSEC 当前处于软模式或关闭状态，只要检测到 KYSEC 工具
+  （或麒麟系统上有 `setfattr`），安装器也会预先打标，避免之后重新开启时服务被拦。
+  若站点策略不允许或打标失败，安装器会警告，需要按单位策略手工放行或调整 KYSEC；
+- 如果直接执行 `./WeKnora-...run` 报 `/bin/sh: 解释器错误: 权限不够` 或
+  `Permission denied`，是 KYSEC 拦截了包脚本本身。可临时用
+  `sudo /bin/bash ./WeKnora-...run` 启动（安装器内部也会用 `/bin/bash` 启动
+  `install.sh`），或按单位安全策略把包文件加入执行白名单；
 - systemd 服务通过 `/bin/bash` 启动 WeKnora 脚本，避免 KYSEC 直接拒绝脚本文件
   执行时连准备步骤都无法开始；
 - 如果看到 `weknora-docker.service: Failed at step EXEC spawning ... Permission denied`，
@@ -60,6 +65,8 @@
   白名单；必要时按单位策略临时关闭 exectl 后再试；
 - 如果容器启动时报 `can't mask dir "/proc/acpi" ... invalid argument`，这是旧内核
   与 runc 1.3.6+ 的兼容问题；请使用已固定 runc 1.3.5 的麒麟 V10 包；
+- 如果安装日志出现 `WARNING: low free space`，安装器仍会继续，但低于 30 GB 时
+  后续镜像加载、知识库导入和备份可能因空间不足失败；应先扩容或释放磁盘再投入数据；
 - KYSEC 也可能按站点策略限制容器进程；若主机文件白名单后容器仍被拦截，需要由
   安全管理员配置 KYSEC 对容器/Docker 运行时的放行策略；
 - SELinux 为 `Enforcing` 时，容器绑定挂载可能被拒绝；安装器会给出警告，需要
