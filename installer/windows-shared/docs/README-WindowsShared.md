@@ -23,6 +23,9 @@ PostgreSQL/ParadeDB、Redis、docreader、Web UI、空间成员、组织/共享�
   Windows 服务管理器在开机时启动 WeKnora 服务。
 - 如果 Windows 使用 Microsoft 账户或 Windows Hello PIN 登录，服务需要该账户的
   **Microsoft 账户密码，不是 PIN**；请确认记得密码，或在安装前先用密码登录一次。
+- 对于绑定 Microsoft 账户的 Windows 用户，安装器会优先使用
+  `计算机名\用户名` 作为服务登录名；如果服务管理器拒绝这个本地登录名，
+  会再尝试 `MicrosoftAccount\<邮箱>`。
 
 ## 2. 安装
 
@@ -129,6 +132,15 @@ powershell -ExecutionPolicy Bypass -File $cli backup
 
 ```powershell
 Get-Service WeKnoraSharedService
+```
+
+如果安装最后报“服务无法启动 / service did not start due to a logon failure”，
+通常是 Windows 账户（尤其是 Microsoft 账户）的服务登录名或密码没有被服务管理器
+接受。管理员 PowerShell 可运行内置修复脚本，重新输入该 Windows 账户的密码
+（不是 PIN），脚本会修正服务登录名并启动服务，不会删除数据：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\scripts\repair-windows-service.ps1"
 ```
 
 ### 访问 Windows 上的 LM Studio

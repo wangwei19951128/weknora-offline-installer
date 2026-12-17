@@ -44,11 +44,18 @@ $DataDir = $DataDir.TrimEnd('\')
 $Nssm = Join-Path $InstallDir 'tools\nssm.exe'
 $currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $TaskUser = $currentUser
-$parts = $currentUser -split '\\', 2
-# Microsoft/local accounts are best addressed explicitly as .\user for the
-# Windows service manager; domain accounts retain DOMAIN\user.
-if ($parts.Count -eq 2 -and $parts[0] -ieq $env:COMPUTERNAME) {
-    $TaskUser = ".\$($parts[1])"
+$msaEmail = ''
+$whoamiExe = Join-Path $env:SystemRoot 'System32\whoami.exe'
+try {
+    $whoamiGroups = & $whoamiExe /groups /fo csv 2>$null | Out-String
+    if ($whoamiGroups -match 'MicrosoftAccount\\([^\s"]+)') {
+        # Keep the local SID as the primary service account (important for
+        # the per-user WSL distribution), but keep this fallback for accounts
+        # where SCM only accepts the cloud logon name.
+        $msaEmail = "MicrosoftAccount\$($Matches[1])"
+    }
+} catch {
+    # Fall back to the Windows identity; local/domain accounts use DOMAIN\user.
 }
 
 $logDir = Join-Path $DataDir 'logs'
@@ -226,6 +233,51 @@ function Invoke-Nssm {
         Die 'could not configure the WeKnora Windows service'
     }
     return $out
+}
+function Set-ServiceLogonAccount {
+    param(
+        [string]$Account,
+        [string]$Password
+    )
+    $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
+    $oldPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        if ($Account -like 'MicrosoftAccount\*') {
+            # A Microsoft-account service is configured in two steps: NSSM
+            # grants the local account's "Log on as a service" right, then SCM
+            # is given the full MicrosoftAccount\email logon name.
+            $localAlias = ".\$env:USERNAME"
+            $out = & $Nssm set $ServiceName ObjectName $localAlias $Password 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0) {
+                $out = & $sc config $ServiceName obj= $Account password= $Password 2>&1 | Out-String
+                if ($LASTEXITCODE -eq 0) { return $true }
+                Log 'sc.exe could not configure the MicrosoftAccount service logon'
+            } else {
+                Log 'NSSM could not grant service logon using the local account alias'
+            }
+            $out = & $Nssm set $ServiceName ObjectName $Account $Password 2>&1 | Out-String
+            if ($LASTEXITCODE -eq 0) { return $true }
+            $out = & $sc config $ServiceName obj= $Account password= $Password 2>&1 | Out-String
+            return ($LASTEXITCODE -eq 0)
+        }
+        $out = & $Nssm set $ServiceName ObjectName $Account $Password 2>&1 | Out-String
+        if ($LASTEXITCODE -eq 0) { return $true }
+        $out = & $sc config $ServiceName obj= $Account password= $Password 2>&1 | Out-String
+        return ($LASTEXITCODE -eq 0)
+    } finally {
+        $ErrorActionPreference = $oldPreference
+    }
+}
+function Test-ServiceLogonFailure {
+    param([datetime]$Since)
+    try {
+        $events = Get-WinEvent -FilterHashtable @{LogName='System'; Id=7038; StartTime=$Since} -MaxEvents 20 -ErrorAction Stop
+        foreach ($event in $events) {
+            if ($event.Message -match [regex]::Escape($ServiceName)) { return $true }
+        }
+    } catch { }
+    return $false
 }
 function Remove-ExistingService {
     $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
@@ -531,7 +583,6 @@ Invoke-Nssm @('set', $ServiceName, 'Start', 'SERVICE_AUTO_START') | Out-Null
 Invoke-Nssm @('set', $ServiceName, 'AppExit', 'Default', 'Restart') | Out-Null
 Invoke-Nssm @('set', $ServiceName, 'AppRestartDelay', '5000') | Out-Null
 Invoke-Nssm @('set', $ServiceName, 'AppThrottle', '1500') | Out-Null
-Invoke-Nssm @('set', $ServiceName, 'ObjectName', $TaskUser, $TaskPassword) | Out-Null
 Invoke-Nssm @('set', $ServiceName, 'DisplayName', 'WeKnora Shared Service') | Out-Null
 Invoke-Nssm @('set', $ServiceName, 'Description', 'Shared WeKnora stack in WSL, started at boot under the installing Windows account.') | Out-Null
 # The service needs the installing user's HKCU hive for the per-user WSL
@@ -543,17 +594,69 @@ try {
     Log "could not set LoadUserProfile for the Windows service: $($_.Exception.Message)"
 }
 Set-State 'ServiceName' $ServiceName
-Log "Windows service registered: $ServiceName (account $TaskUser)"
+Log "Windows service registered: $ServiceName"
 
 # Remove stale proxy rules before starting; the wrapper re-adds them with the current WSL IP.
 Remove-PortProxy $ApiPort
 Remove-PortProxy $UiPort
-try {
-    Start-Service -Name $ServiceName -ErrorAction Stop
-} catch {
-    Log "Start-Service failed: $($_.Exception.Message)"
+$serviceAccounts = @($TaskUser)
+if ($msaEmail -and ($serviceAccounts -notcontains $msaEmail)) { $serviceAccounts += $msaEmail }
+$servicePassword = $TaskPassword
+$activeServiceAccount = $TaskUser
+$started = $false
+for ($passwordAttempt = 0; $passwordAttempt -lt 3 -and -not $started; $passwordAttempt++) {
+    if ($passwordAttempt -gt 0) {
+        Log 'Windows service logon failed; prompting for the Windows account password again'
+        try {
+            $cred = Get-Credential -UserName $TaskUser -Message (
+                "The WeKnora Windows service could not log on. " +
+                "Enter the Windows/Microsoft account password (not the Windows Hello PIN) again."
+            )
+        } catch {
+            $cred = $null
+        }
+        if (-not $cred) { break }
+        $servicePassword = $cred.GetNetworkCredential().Password
+        if (-not $servicePassword) { break }
+    }
+    $allLogonFailures = $true
+    $fatalStart = $false
+    foreach ($candidate in $serviceAccounts) {
+        if (-not (Set-ServiceLogonAccount -Account $candidate -Password $servicePassword)) {
+            Log "could not configure the service logon account $candidate"
+            $allLogonFailures = $false
+            continue
+        }
+        $attemptTime = Get-Date
+        try {
+            Start-Service -Name $ServiceName -ErrorAction Stop
+            $started = $true
+            $activeServiceAccount = $candidate
+            break
+        } catch {
+            Log "Start-Service failed for service account $candidate"
+            Start-Sleep -Milliseconds 750
+            if (Test-ServiceLogonFailure -Since $attemptTime.AddSeconds(-2)) {
+                Log "service logon failed for account $candidate"
+                continue
+            }
+            $fatalStart = $true
+            $allLogonFailures = $false
+            break
+        }
+    }
+    if ($started) { break }
+    if ($fatalStart -or -not $allLogonFailures) {
+        Log 'service could not be started; see the install and service logs'
+        break
+    }
+}
+if (-not $started) {
     Die "could not start the $ServiceName Windows service"
 }
+$TaskUser = $activeServiceAccount
+Set-State 'TaskUser' $TaskUser
+Log "Windows service running as $TaskUser"
 
 $healthy = $false
 for ($i = 0; $i -lt 120; $i++) {

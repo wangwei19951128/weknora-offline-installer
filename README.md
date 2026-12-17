@@ -14,7 +14,7 @@
 | 形态 | 包 | SHA256 |
 |---|---|---|
 | Windows Lite（v13） | `dist\WeKnora-Lite-Setup-v0.9.1-mcp2.exe` | `501a6fafca3ab0e1600070a5eb883db743e55a225ae115cbc38d5cc35a3399ed` |
-| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `f99f8211231196f2f4947ae6c61e751b72c6a3ec4f0174699949554e4ccb71b3` |
+| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `4068ab99a93097f9bd9f9e88d0013a385e14879b9103acf995f1098a73cfd705` |
 | Linux 共享 openEuler x86_64 | `dist\WeKnora-Linux-x86_64-v0.9.1-offline.run` | `24e12c115975d467e9a0d7d214ee7eb410939f8de9858463be78c5754c60711b` |
 | Linux 共享 openEuler aarch64 | `dist\WeKnora-Linux-aarch64-v0.9.1-offline.run` | `c7ccac5add5f27ae2068b25ee395a97b97ea2eb3af1c70e370bc6d53d2a5c36c` |
 | Linux 共享 麒麟 V10 x86_64 试用 | `dist\WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run` | `540ab27abf88b484769791b179e050382a5ef86da9905901e15b42aeca206bff` |
@@ -176,8 +176,11 @@ Windows 共享包需要 Inno Setup，构建命令见
   [`README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)
   做一次验收。同版本重新安装现在会原地刷新 WSL 内 `/opt/weknora` 程序文件和
   启动脚本，修复旧发行版残留脚本导致 `host.docker.internal` 回退到
-  `172.30.0.1` 的问题。计划任务已替换为 Windows 服务；安装账户注销后新用户
-  访问路径仍需在目标机按新服务方式做一次最终验收。
+  `172.30.0.1` 的问题。计划任务已替换为 Windows 服务；首次服务化安装在目标机
+  暴露 Microsoft 账户 `.\user` 登录名不被服务管理器接受的问题，现已改为优先
+  `计算机名\用户名`、失败时尝试 `MicrosoftAccount\<邮箱>`，并支持服务登录失败
+  后重试密码；另提供修复脚本处理已装但未启动的实例。安装账户注销后新用户
+  访问路径仍待按新服务方式做最终验收。
 - **Linux 共享版**：compose 栈与 Linux 主机 LM Studio 桥接已在 WSL/Docker 环境验证；
   完整的 systemd/专用 Docker 安装流程仍需在 openEuler 24.03 或麒麟 V10 目标机实测。
 - **麒麟 V10 x86_64/ARM64 试用包**：已构建 x86_64/aarch64 包。现场麒麟 V10 SP1
