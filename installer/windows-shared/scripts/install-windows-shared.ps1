@@ -8,13 +8,14 @@
       - enables/installs WSL2 if needed (may return 3010 and require a rerun after reboot),
       - imports the bundled rootfs into <DataDir>\wsl,
       - initializes the Docker stack inside WSL and loads the offline images,
-      - registers a startup scheduled task under the installing user,
-      - exposes Windows loopback ports through the task wrapper,
+      - registers a Windows service under the installing user,
+      - exposes Windows loopback ports through the service wrapper,
       - copies the generated administrator login file to the data directory.
 
-    Administrative actions use the current user's account. The Windows startup task
-    uses S4U by default (no saved password); pass -TaskPassword to use a password
-    logon instead. The installing account must remain valid.
+    Administrative actions use the current user's account. WeKnora runs as a
+    Windows service under that account. The service needs the account password;
+    it is stored by the Windows service manager and is never written to the
+    WeKnora data directory. Pass -TaskPassword for unattended installs.
 #>
 [CmdletBinding()]
 param(
@@ -31,6 +32,7 @@ $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 $Distro = 'WeKnoraShared'
 $TaskName = 'WeKnoraShared'
+$ServiceName = 'WeKnoraSharedService'
 $WslApiPort = 28080
 $WslUiPort = 28081
 $StateKey = 'HKLM:\SOFTWARE\WeKnoraShared'
@@ -39,7 +41,15 @@ $NetshExe = Join-Path $env:SystemRoot 'System32\netsh.exe'
 
 $InstallDir = $InstallDir.TrimEnd('\')
 $DataDir = $DataDir.TrimEnd('\')
-if (-not $TaskUser) { $TaskUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name }
+$Nssm = Join-Path $InstallDir 'tools\nssm.exe'
+$currentUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+$TaskUser = $currentUser
+$parts = $currentUser -split '\\', 2
+# Microsoft/local accounts are best addressed explicitly as .\user for the
+# Windows service manager; domain accounts retain DOMAIN\user.
+if ($parts.Count -eq 2 -and $parts[0] -ieq $env:COMPUTERNAME) {
+    $TaskUser = ".\$($parts[1])"
+}
 
 $logDir = Join-Path $DataDir 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -196,7 +206,51 @@ function Wait-WslStopped([int]$seconds = 90) {
     }
     return $false
 }
+function Invoke-Nssm {
+    param(
+        [string[]]$Arguments,
+        [switch]$AllowFailure
+    )
+    if (-not (Test-Path -LiteralPath $Nssm)) { Die "missing service wrapper: $Nssm" }
+    $oldPreference = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    try {
+        $out = & $Nssm @Arguments 2>&1 | Out-String
+        $code = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = $oldPreference
+    }
+    if ($code -ne 0 -and -not $AllowFailure) {
+        # Do not log the arguments: ObjectName includes the service password.
+        Log "NSSM failed with exit code $code while configuring the Windows service"
+        Die 'could not configure the WeKnora Windows service'
+    }
+    return $out
+}
+function Remove-ExistingService {
+    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if (-not $svc) { return }
+    try { Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue } catch { }
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if (-not $svc -or $svc.Status -eq 'Stopped') { break }
+        Start-Sleep -Milliseconds 500
+    }
+    $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
+    try { & $sc delete $ServiceName 2>&1 | Out-Null } catch { }
+    $deadline = (Get-Date).AddSeconds(30)
+    while ((Get-Date) -lt $deadline) {
+        if (-not (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue)) { break }
+        Start-Sleep -Milliseconds 500
+    }
+    if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
+        Die "could not remove the existing $ServiceName Windows service"
+    }
+}
 function Stop-ExistingTask {
+    # Also remove the pre-service scheduled task and the current Windows service.
+    Remove-ExistingService
     try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null } catch { }
     try { & schtasks.exe /Delete /TN $TaskName /F 2>&1 | Out-Null } catch { }
 }
@@ -212,10 +266,32 @@ function Test-LocalHealth([int]$port) {
 
 # ---------------------------------------------------------------- prechecks
 if (-not (Test-Admin)) { Die 'This script must run elevated (Administrator).' }
-Log "starting (stage=$Stage, install=$InstallDir, data=$DataDir, taskUser=$TaskUser)"
+Log "starting (stage=$Stage, install=$InstallDir, data=$DataDir, serviceUser=$TaskUser)"
 $rootfs = Join-Path $InstallDir 'wsl\rootfs.tar'
 if (-not (Test-Path $rootfs)) {
     if (-not (Test-Path (Join-Path $DataDir 'wsl\ext4.vhdx'))) { Die "missing rootfs: $InstallDir\wsl\rootfs.tar" }
+}
+
+# A real Windows service cannot use Task Scheduler S4U. Ask once for the
+# installing account's Windows password; NSSM stores it with the service so
+# the service can start before any user signs in. The password is never
+# written to the WeKnora data directory or the install log.
+if (-not $TaskPassword) {
+    $identity = $currentUser
+    try {
+        $cred = Get-Credential -UserName $TaskUser -Message (
+            "WeKnora installs a background Windows service under $identity. " +
+            "Service logon name: $TaskUser. " +
+            "Enter the Windows password (not the Windows Hello PIN) for $identity. The account must have a password; " +
+            "Windows stores this credential for the local service."
+        )
+    } catch {
+        $cred = $null
+    }
+    if (-not $cred) { Die 'the Windows account password is required to install the WeKnora service' }
+    $TaskPassword = $cred.GetNetworkCredential().Password
+    if (-not $TaskPassword) { Die 'the Windows account password cannot be empty for the WeKnora service' }
+    Log "Windows service will run as $identity"
 }
 
 # Existing install must keep its data directory. A different choice would
@@ -329,7 +405,7 @@ if ($instanceFile -match '(?m)^WK_FRONTEND_PORT=(\d+)') { $WslUiPort = [int]$Mat
 # imported distro must not be terminated here: the terminate can race with
 # the first boot script and kill it before it initializes anything.
 if ($hadExistingInstance) {
-    try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null } catch { }
+    Stop-ExistingTask
     Remove-PortProxy $ApiPort
     Remove-PortProxy $UiPort
     if ($refreshPrograms) {
@@ -423,69 +499,83 @@ try {
     }
 } catch { Log "could not copy admin credentials: $($_.Exception.Message)" }
 
-# Leave the WSL instance running. The scheduled-task watchdog can take over
-# without a terminate/start race; the one-shot init process has already exited.
+# Leave the WSL instance running. The service watchdog can take over without a
+# terminate/start race; the one-shot init process has already exited.
 
-# ---------------------------------------------------------------- startup task
+# ---------------------------------------------------------------- startup service
 $bootScript = Join-Path $InstallDir 'scripts\boot-task.ps1'
 if (-not (Test-Path $bootScript)) { Die "missing startup wrapper: $bootScript" }
 $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $bootLog = Join-Path $DataDir 'logs\boot-task.log'
 $actionArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$bootScript`" -Distro `"$Distro`" -ApiPort $ApiPort -UiPort $UiPort -WslApiPort $WslApiPort -WslUiPort $WslUiPort -LogFile `"$bootLog`""
-$action = New-ScheduledTaskAction -Execute $ps -Argument $actionArgs
-# Start at boot and whenever any Windows user signs in. The task runs as the
-# installing account (S4U), so a new user can bring the shared service up even
-# if the installing account is signed out; the new user still needs no WSL.
-$triggers = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -AtLogOn))
-$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
-    -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
-    -MultipleInstances IgnoreNew
+if (-not (Test-Path -LiteralPath $Nssm)) { Die "missing Windows service wrapper: $Nssm" }
 Stop-ExistingTask
-$registered = $false
-if ($TaskPassword) {
-    try {
-        Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings -Force `
-            -User $TaskUser -Password $TaskPassword -RunLevel Highest | Out-Null
-        $registered = $true
-        Log 'startup task registered with password logon'
-    } catch { Log "password-logon task registration failed: $($_.Exception.Message)" }
+$serviceWrapper = Join-Path $DataDir 'tools\nssm.exe'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $serviceWrapper) | Out-Null
+Copy-Item -LiteralPath $Nssm -Destination $serviceWrapper -Force
+Set-DataAcl (Split-Path -Parent $serviceWrapper)
+$Nssm = $serviceWrapper
+$serviceStdout = Join-Path $DataDir 'logs\service-stdout.log'
+$serviceStderr = Join-Path $DataDir 'logs\service-stderr.log'
+# NSSM installs a real Windows service and runs boot-task.ps1 under the
+# installing account. The service starts at boot without any user logon.
+Invoke-Nssm @('install', $ServiceName, $ps) | Out-Null
+# Defensive: some NSSM flows start the service immediately. Make sure it is
+# stopped before changing its logon account and application parameters.
+try { Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue } catch { }
+Invoke-Nssm @('set', $ServiceName, 'AppParameters', $actionArgs) | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'AppDirectory', $InstallDir) | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'AppStdout', $serviceStdout) | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'AppStderr', $serviceStderr) | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'Start', 'SERVICE_AUTO_START') | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'AppExit', 'Default', 'Restart') | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'AppRestartDelay', '5000') | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'AppThrottle', '1500') | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'ObjectName', $TaskUser, $TaskPassword) | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'DisplayName', 'WeKnora Shared Service') | Out-Null
+Invoke-Nssm @('set', $ServiceName, 'Description', 'Shared WeKnora stack in WSL, started at boot under the installing Windows account.') | Out-Null
+# The service needs the installing user's HKCU hive for the per-user WSL
+# distribution registration. Ask the service manager to load that profile.
+try {
+    $svcKey = "HKLM:\SYSTEM\CurrentControlSet\Services\$ServiceName"
+    New-ItemProperty -Path $svcKey -Name 'LoadUserProfile' -Value 1 -PropertyType DWord -Force | Out-Null
+} catch {
+    Log "could not set LoadUserProfile for the Windows service: $($_.Exception.Message)"
 }
-if (-not $registered) {
-    try {
-        $principal = New-ScheduledTaskPrincipal -UserId $TaskUser -LogonType S4U -RunLevel Highest
-        Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Force | Out-Null
-        $registered = $true
-        Log 'startup task registered with S4U logon'
-    } catch { Log "S4U task registration failed: $($_.Exception.Message)" }
-}
-if (-not $registered) { Die 'could not register the WeKnora startup task' }
+Set-State 'ServiceName' $ServiceName
+Log "Windows service registered: $ServiceName (account $TaskUser)"
 
 # Remove stale proxy rules before starting; the wrapper re-adds them with the current WSL IP.
 Remove-PortProxy $ApiPort
 Remove-PortProxy $UiPort
-try { Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop | Out-Null } catch { Log "Start-ScheduledTask failed: $($_.Exception.Message)" }
+try {
+    Start-Service -Name $ServiceName -ErrorAction Stop
+} catch {
+    Log "Start-Service failed: $($_.Exception.Message)"
+    Die "could not start the $ServiceName Windows service"
+}
 
 $healthy = $false
 for ($i = 0; $i -lt 120; $i++) {
     if (Test-LocalHealth $ApiPort) { $healthy = $true; break }
     if ($i -ge 10) {
         try {
-            $taskState = (Get-ScheduledTask -TaskName $TaskName -ErrorAction Stop).State
-            if ($taskState -eq 'Ready') { Log "startup task exited before the health endpoint became available"; break }
+            $svcState = (Get-Service -Name $ServiceName -ErrorAction Stop).Status
+            if ($svcState -eq 'Stopped') { Log "Windows service stopped before the health endpoint became available"; break }
         } catch { }
     }
     Start-Sleep -Seconds 3
 }
 if ($healthy) {
-    # Do not report success if the task dies right after it briefly opened the port.
+    # Do not report success if the service dies right after it briefly opened the port.
     Start-Sleep -Seconds 5
     if (-not (Test-LocalHealth $ApiPort)) { $healthy = $false }
 }
 if (-not $healthy) {
     Log "Windows loopback health check failed for http://127.0.0.1:$ApiPort/health"
     try {
-        $info = Get-ScheduledTaskInfo -TaskName $TaskName -ErrorAction Stop
-        Log "task last run result: $($info.LastTaskResult), last run: $($info.LastRunTime)"
+        $svc = Get-Service -Name $ServiceName -ErrorAction Stop
+        Log "Windows service state: $($svc.Status)"
     } catch { }
     Die "Windows loopback health check failed for http://127.0.0.1:$ApiPort/health"
 }

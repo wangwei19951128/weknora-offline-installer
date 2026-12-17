@@ -4,7 +4,7 @@
     Stop the shared WeKnora service before uninstall.
 
 .DESCRIPTION
-    Always removes the startup task, port-proxy rules and stops the WSL
+    Always removes the startup service, legacy startup task, port-proxy rules and stops the WSL
     instance. By default it keeps the WSL distro and the data directory so a
     reinstall keeps the knowledge base. With -PurgeData it also unregisters
     the WSL distro and deletes the data directory (the uninstaller asks the
@@ -20,6 +20,7 @@ param(
 $ErrorActionPreference = 'SilentlyContinue'
 $stateKey = 'HKLM:\SOFTWARE\WeKnoraShared'
 $taskName = 'WeKnoraShared'
+$serviceName = 'WeKnoraSharedService'
 $distro = 'WeKnoraShared'
 $apiPort = 18080
 $uiPort = 18081
@@ -30,10 +31,30 @@ try {
     if ($state.Distro) { $distro = $state.Distro }
     if ($state.ApiPort) { $apiPort = [int]$state.ApiPort }
     if ($state.UiPort) { $uiPort = [int]$state.UiPort }
+    if ($state.ServiceName) { $serviceName = [string]$state.ServiceName }
     if ($state.LmStudioBridgeAddress) { $bridgeAddress = [string]$state.LmStudioBridgeAddress }
     if ($state.DataDir -and -not $DataDir) { $DataDir = [string]$state.DataDir }
 } catch { }
 
+try {
+    $svc = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+    if ($svc) {
+        Stop-Service -Name $serviceName -Force -ErrorAction SilentlyContinue
+        $deadline = (Get-Date).AddSeconds(30)
+        while ((Get-Date) -lt $deadline) {
+            $svc = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
+            if (-not $svc -or $svc.Status -eq 'Stopped') { break }
+            Start-Sleep -Milliseconds 500
+        }
+        $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
+        & $sc delete $serviceName 2>&1 | Out-Null
+        $deadline = (Get-Date).AddSeconds(30)
+        while ((Get-Date) -lt $deadline) {
+            if (-not (Get-Service -Name $serviceName -ErrorAction SilentlyContinue)) { break }
+            Start-Sleep -Milliseconds 500
+        }
+    }
+} catch { }
 try { Stop-ScheduledTask -TaskName $taskName -ErrorAction SilentlyContinue | Out-Null } catch { }
 try { & schtasks.exe /Delete /TN $taskName /F 2>&1 | Out-Null } catch { }
 $netsh = Join-Path $env:SystemRoot 'System32\netsh.exe'

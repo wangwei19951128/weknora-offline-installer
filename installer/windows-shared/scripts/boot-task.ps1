@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Windows startup task wrapper for the shared WeKnora WSL service.
+    Windows service wrapper for the shared WeKnora WSL service.
 
 .DESCRIPTION
     Starts the WSL-side boot watchdog and maintains Windows loopback port

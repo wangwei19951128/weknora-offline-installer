@@ -46,6 +46,10 @@ try {
     if ($UiPort -gt 0) { $args += @('-UiPort', "$UiPort") }
     if ($TaskUser) { $args += @('-TaskUser', $TaskUser) }
     if ($TaskPassword) { $args += @('-TaskPassword', $TaskPassword) }
+    if (-not $TaskPassword) {
+        $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+        Show "WeKnora installs a background Windows service under $who.`r`n`r`nWindows will ask for that account's Windows password (not the Windows Hello PIN). The account must have a password. The password is stored by the local Windows service manager and is not written into the WeKnora data directory.`r`n`r`nOther Windows users still need no WSL or Docker." 'Information'
+    }
     & powershell.exe @args
     $code = $LASTEXITCODE
 } catch {
@@ -58,7 +62,7 @@ switch ($code) {
             $state = Get-ItemProperty -Path 'HKLM:\SOFTWARE\WeKnoraShared' -ErrorAction Stop
             $ui = $state.UiPort
             $realData = $state.DataDir
-            Show "WeKnora Shared is ready.`r`n`r`nWeb UI: http://127.0.0.1:$ui`r`nAdministrator credentials: $realData\admin-login.txt`r`n`r`nOther Windows users can open the same UI URL. Configure models/embedding in the Web UI before uploading documents." 'Information'
+            Show "WeKnora Shared is ready.`r`n`r`nWeb UI: http://127.0.0.1:$ui`r`nAdministrator credentials: $realData\admin-login.txt`r`n`r`nThe WeKnora Windows service now starts at boot without any user logon. Other Windows users can open the same UI URL without WSL or Docker. Configure models/embedding in the Web UI before uploading documents." 'Information'
         } catch {
             Show "WeKnora Shared is ready.`r`n`r`nCredentials: $DataDir\admin-login.txt" 'Information'
         }

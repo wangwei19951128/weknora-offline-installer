@@ -22,6 +22,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $StateKey = 'HKLM:\SOFTWARE\WeKnoraShared'
 $TaskName = 'WeKnoraShared'
+$ServiceName = 'WeKnoraSharedService'
 $Distro = 'WeKnoraShared'
 $Wsl = Join-Path $env:SystemRoot 'System32\wsl.exe'
 $Netsh = Join-Path $env:SystemRoot 'System32\netsh.exe'
@@ -35,6 +36,7 @@ if (-not (Test-Path $StateKey)) { Fail 'WeKnora Shared is not installed (missing
 $state = Get-ItemProperty -Path $StateKey
 $DataDir = [string]$state.DataDir
 $TaskName = if ($state.TaskName) { [string]$state.TaskName } else { 'WeKnoraShared' }
+$ServiceName = if ($state.ServiceName) { [string]$state.ServiceName } else { 'WeKnoraSharedService' }
 $Distro = if ($state.Distro) { [string]$state.Distro } else { 'WeKnoraShared' }
 $ApiPort = [int]$state.ApiPort
 $UiPort = [int]$state.UiPort
@@ -51,13 +53,33 @@ function Remove-PortProxy([int]$p) {
     try { & $Netsh interface portproxy delete v4tov4 listenaddress=127.0.0.1 listenport=$p 2>$null | Out-Null } catch { }
 }
 function Stop-WeKnoraService {
+    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($svc) {
+        try { Stop-Service -Name $ServiceName -Force -ErrorAction SilentlyContinue } catch { }
+        $deadline = (Get-Date).AddSeconds(30)
+        while ((Get-Date) -lt $deadline) {
+            $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+            if (-not $svc -or $svc.Status -eq 'Stopped') { break }
+            Start-Sleep -Milliseconds 500
+        }
+    } else {
+        try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null } catch { }
+    }
     try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null } catch { }
     Remove-PortProxy $ApiPort
     Remove-PortProxy $UiPort
+    if ($state.LmStudioBridgeAddress) {
+        try { & $Netsh interface portproxy delete v4tov4 listenaddress=$state.LmStudioBridgeAddress listenport=1234 2>$null | Out-Null } catch { }
+    }
     try { & $Wsl --terminate $Distro 2>&1 | Out-Null } catch { }
 }
 function Start-WeKnoraService {
-    try { Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop | Out-Null } catch { Fail "could not start task: $($_.Exception.Message)" }
+    $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+    if ($svc) {
+        try { Start-Service -Name $ServiceName -ErrorAction Stop } catch { Fail "could not start the WeKnora Windows service: $($_.Exception.Message)" }
+    } else {
+        try { Start-ScheduledTask -TaskName $TaskName -ErrorAction Stop | Out-Null } catch { Fail "could not start task: $($_.Exception.Message)" }
+    }
     for ($i = 0; $i -lt 120; $i++) {
         if (Test-Health) { return $true }
         Start-Sleep -Seconds 2
@@ -88,13 +110,15 @@ switch ($Command.ToLower()) {
         Write-Host "Web UI:    $UiUrl"
         Write-Host "API:       http://127.0.0.1:$ApiPort/api/v1"
         Write-Host "Data dir:  $DataDir (WSL VHD: $(Join-Path $DataDir 'wsl\ext4.vhdx'))"
-        Write-Host "Task:      $TaskName"
+        Write-Host "Service:   $ServiceName"
         Write-Host "WSL:       $Distro"
         Write-Host "Admin:     $AdminFile"
     }
     'status' {
+        $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+        if ($svc) { Write-Host "service: $($svc.Status)" } else { Write-Host 'service: missing' }
         $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-        if ($task) { Write-Host "task: $($task.State)" } else { Write-Host 'task: missing' }
+        if ($task) { Write-Host "legacy task: $($task.State)" }
         try { & $Wsl -l -v 2>$null | Out-String | Write-Host } catch { }
         Write-Host "health: $(if (Test-Health) { 'ok' } else { 'not ready' })"
     }
@@ -137,9 +161,14 @@ switch ($Command.ToLower()) {
     }
     'logs' {
         Need-Admin
-        Write-Host '--- task log ---'
+        Write-Host '--- service log ---'
         $l = Join-Path $DataDir 'logs\boot-task.log'
         if (Test-Path $l) { Get-Content $l -Tail 60 | Write-Host }
+        $s = Join-Path $DataDir 'logs\service-stderr.log'
+        if (Test-Path $s) {
+            Write-Host '--- service stderr ---'
+            Get-Content $s -Tail 30 | Write-Host
+        }
         Write-Host '--- WSL boot log ---'
         & $Wsl -d $Distro -u root -- tail -n 120 /srv/weknora/logs/boot.log 2>$null | Out-String | Write-Host
     }
@@ -174,6 +203,13 @@ switch ($Command.ToLower()) {
         if (-not $DataDir -or $DataDir -match '^[A-Za-z]:\\?$') { Fail 'refusing to purge an unsafe data directory' }
         Stop-WeKnoraService
         try { & schtasks.exe /Delete /TN $TaskName /F 2>&1 | Out-Null } catch { }
+        try {
+            $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
+            if ($svc) {
+                $sc = Join-Path $env:SystemRoot 'System32\sc.exe'
+                & $sc delete $ServiceName 2>&1 | Out-Null
+            }
+        } catch { }
         if ($state.LmStudioBridgeAddress) {
             try { & $Netsh interface portproxy delete v4tov4 listenaddress=$state.LmStudioBridgeAddress listenport=1234 2>$null | Out-Null } catch { }
         }

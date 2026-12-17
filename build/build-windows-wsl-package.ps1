@@ -43,11 +43,14 @@ function Fail([string]$m) { Write-Host "build failed: $m" -ForegroundColor Red; 
 if (-not (Test-Path $Iscc)) { Fail 'ISCC.exe not found; pass -Iscc' }
 if (-not (Test-Path $RootfsTar)) { Fail "rootfs tar not found: $RootfsTar" }
 if (-not (Test-Path $WslMsi)) { Fail "wsl.msi not found: $WslMsi" }
+$Nssm = Join-Path $RepoRoot 'installer\windows-shared\tools\nssm.exe'
+if (-not (Test-Path $Nssm)) { Fail "NSSM service wrapper not found: $Nssm" }
 
 Remove-Item -Path $Payload -Recurse -Force -ErrorAction SilentlyContinue
-foreach ($d in @('scripts', 'docs', 'wsl')) { New-Item -ItemType Directory -Force -Path (Join-Path $Payload $d) | Out-Null }
+foreach ($d in @('scripts', 'docs', 'wsl', 'tools')) { New-Item -ItemType Directory -Force -Path (Join-Path $Payload $d) | Out-Null }
 Copy-Item -Path (Join-Path $RepoRoot 'installer\windows-shared\scripts\*') -Destination (Join-Path $Payload 'scripts') -Force
 Copy-Item -Path (Join-Path $RepoRoot 'installer\windows-shared\docs\README-WindowsShared.md') -Destination (Join-Path $Payload 'docs') -Force
+Copy-Item -Path (Join-Path $RepoRoot 'installer\windows-shared\tools\*') -Destination (Join-Path $Payload 'tools') -Force
 Copy-Item -Path $RootfsTar -Destination (Join-Path $Payload 'wsl\rootfs.tar') -Force
 Copy-Item -Path $WslMsi -Destination (Join-Path $Payload 'wsl\wsl.msi') -Force
 Copy-Item -Path (Join-Path $RepoRoot 'installer\windows-shared\weknora.ico') -Destination (Join-Path $Payload 'weknora.ico') -Force
