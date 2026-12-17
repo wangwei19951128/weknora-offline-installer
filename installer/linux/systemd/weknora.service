@@ -9,8 +9,8 @@ Wants=network-online.target weknora-host-bridge.service
 Type=oneshot
 RemainAfterExit=yes
 Environment=PATH=/opt/weknora/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
-ExecStart=/opt/weknora/bin/weknora stack up
-ExecStop=/opt/weknora/bin/weknora stack down
+ExecStart=/bin/bash /opt/weknora/bin/weknora stack up
+ExecStop=/bin/bash /opt/weknora/bin/weknora stack down
 TimeoutStartSec=600
 TimeoutStopSec=300
 

@@ -13,12 +13,14 @@
 > 本版是试用包。WeKnora 标准版 compose 栈、健康检查和开户脚本已在
 > Docker Desktop 的 Linux 容器环境上验证；**完整的 root 安装流程仍需在 openEuler
 > 24.03 或麒麟 V10 目标机上实测**。提供 x86_64 与 aarch64 包；麒麟 V10 提供
-> x86_64 与 ARM64 试用包，麒麟 V10 的实机、KYSEC 和安全策略尚未验证；统信 UOS 尚未纳入本包。
+> x86_64 与 ARM64 试用包。麒麟 V10 SP1 ARM64 现场已暴露 KYSEC 执行控制拦截
+> systemd 脚本的问题，当前安装器已加入 KYSEC 识别和自有文件信任处理，待目标机
+> 复验；统信 UOS 尚未纳入本包。
 
 ## 1. 前置条件
 
-- openEuler 24.03 LTS x86_64/aarch64，或银河麒麟 V10 x86_64/ARM64（4.19 内核、cgroup
-  v1 或 v2，systemd 正常）试用；
+- openEuler 24.03 LTS x86_64/aarch64，或银河麒麟 V10 x86_64/ARM64（内核版本随
+  SP 不同，现场 SP1 aarch64 为 5.4.18；cgroup v1 或 v2，systemd 正常）试用；
 - root 权限；
 - 至少约 20–30 GB 可用磁盘（包本体 + 解压临时目录 + 镜像库 + 数据）；
 - 主机有 `iptables`（openEuler 通常是 `iptables-nft`；麒麟 V10 通常是
@@ -35,15 +37,26 @@
 ### 银河麒麟 V10 x86_64/ARM64 试用说明
 
 - x86_64 使用 `WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run`，ARM64 使用
-  `WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run`；两包都是内核 4.19 V10 的
-  试用目标，尚未在麒麟 V10 实机完成整套验证；
+  `WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run`；两包都是麒麟 V10 的
+  试用目标，尚未完成整套实机验证；
 - 麒麟 V10 使用 cgroup v1 时，安装器自动选择 `cgroupfs` Docker 驱动，不需要
   手工修改 daemon.json；安装日志会显示 `cgroup_driver=...`；
 - 安装包固定使用 Docker Engine 29.7.2，不随系统升级。Docker 29 在 2029-05 前
   仍保留 cgroup v1 支持；
-- 麒麟 V10 若开启 KYSEC，先运行 `getstatus` 检查 `exectl`。若 `exectl` 为
-  `on`，未签名的 Docker/WeKnora 二进制可能被拦截；安装器会给出警告，但不会
-  自动关闭安全策略。应按单位安全策略给相关路径加白名单或调整 KYSEC；
+- 麒麟 V10 的 KYSEC 执行控制开启时，SP1 的 `getstatus` 可能显示
+  `KySec status: enabled` / `exec control : enforcing`；安装器会识别该格式并
+  给 `/opt/weknora` 以及 `/var/lib/weknora/engine` 下的自有文件打执行可信标记
+  （优先 `kysec_set`，否则用 `setfattr security.kysec.exec=allowed`），不会关闭
+  KYSEC 总开关。若站点策略不允许或打标失败，安装器会警告，需要按单位策略手工
+  放行或调整 KYSEC 后再运行；
+- systemd 服务通过 `/bin/bash` 启动 WeKnora 脚本，避免 KYSEC 直接拒绝脚本文件
+  执行时连准备步骤都无法开始；
+- 如果看到 `weknora-docker.service: Failed at step EXEC spawning ... Permission denied`，
+  而文件权限已经是 `-rwxr-xr-x root root`，先运行 `getstatus`；这通常是 KYSEC
+  执行控制拦截，不是 chmod 问题。重新运行本包，或按上面的方式给自有文件加执行
+  白名单；必要时按单位策略临时关闭 exectl 后再试；
+- KYSEC 也可能按站点策略限制容器进程；若主机文件白名单后容器仍被拦截，需要由
+  安全管理员配置 KYSEC 对容器/Docker 运行时的放行策略；
 - SELinux 为 `Enforcing` 时，容器绑定挂载可能被拒绝；安装器会给出警告，需要
   按目标机策略处理；
 - 安装日志会打印 `pagesize`。如目标是 64K 页 ARM64 内核，需要实机验证全部
@@ -204,8 +217,9 @@ sudo weknora uninstall --purge-data --yes  # 同时删除数据根（不可恢�
 
 ## 8. 首版已知限制
 
-- 支持 x86_64 与 aarch64 的 openEuler 24.03 尝试；另提供麒麟 V10 x86_64/ARM64 试用包，
-  但麒麟 V10 实机、KYSEC、cgroup v1 和 64K 页内核尚未验证；统信 UOS 未包含；
+- 支持 x86_64 与 aarch64 的 openEuler 24.03 尝试；另提供麒麟 V10 x86_64/ARM64 试用包；
+  麒麟 V10 SP1 ARM64 现场已发现 KYSEC 执行控制拦截并已加入适配，但完整安装、容器，
+  KYSEC 站点策略和 64K 页内核仍需实机验证；统信 UOS 未包含；
 - 必须使用本包安装的专用 rootful Docker daemon，不能配置成无 Docker/rootless；
 - 安装器要求主机有 `iptables`、`curl`、systemd；缺少时会在 preflight 阶段停止；
   openEuler 防火墙/内核模块差异需按目标机实际情况调整；

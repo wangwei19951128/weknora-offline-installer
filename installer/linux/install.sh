@@ -28,6 +28,48 @@ log() { printf '[WeKnora] %s\n' "$*"; }
 warn() { printf '[WeKnora] WARNING: %s\n' "$*" >&2; }
 die() { printf '[WeKnora] ERROR: %s\n' "$*" >&2; exit 1; }
 
+# Kylin V10 exposes KYSEC differently across SP levels:
+#   SP1:  "KySec status: enabled" / "exec control : enforcing"
+#   newer: "Kysec status: enforcing" / "exectl : on"
+# Treat exec control as enforcing when either form says so.
+kysec_exec_enforcing() {
+  local out
+  if command -v getstatus >/dev/null 2>&1; then
+    out=$(getstatus 2>/dev/null || true)
+    if printf '%s\n' "$out" | grep -Eqi \
+      'exec[[:space:]_-]*control[[:space:]]*:[[:space:]]*(enforcing|on)|exectl[[:space:]]*:[[:space:]]*(enforcing|on)|kysec status[[:space:]]*:[[:space:]]*enforcing'; then
+      return 0
+    fi
+  fi
+  if command -v kysecctl >/dev/null 2>&1; then
+    out=$(kysecctl status 2>/dev/null || true)
+    if printf '%s\n' "$out" | grep -Eqi \
+      'exec[[:space:]_-]*control[[:space:]]*:[[:space:]]*(enforcing|on)|exectl[[:space:]]*:[[:space:]]*(enforcing|on)|kysec status[[:space:]]*:[[:space:]]*enforcing|mode[[:space:]]*:[[:space:]]*(normal|enforcing)'; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
+# Mark only WeKnora-owned files as exec-trusted. This does not disable KYSEC
+# globally. Prefer the Kylin tool; fall back to the per-file xattr used on
+# Kylin V10 SP1.
+kysec_trust_tree() {
+  local path="$1"
+  [ -e "$path" ] || return 0
+  if command -v kysec_set >/dev/null 2>&1; then
+    if kysec_set -n exectl -v trusted -r "$path" >/dev/null 2>&1; then
+      return 0
+    fi
+  fi
+  if command -v setfattr >/dev/null 2>&1; then
+    if find "$path" -type f -exec setfattr -n security.kysec.exec -v allowed {} + >/dev/null 2>&1; then
+      return 0
+    fi
+  fi
+  return 1
+}
+
 usage() {
   cat <<'EOF'
 WeKnora Linux shared installer (offline package, root required)
@@ -88,7 +130,7 @@ done
 if [ -f /sys/fs/cgroup/cgroup.controllers ]; then
   CGROUP_DRIVER=systemd
 else
-  # Kylin V10 / 4.19 hosts use cgroup v1. The cgroupfs driver is Docker's
+  # Kylin V10 hosts with cgroup v1 use the cgroupfs driver, Docker's
   # native choice there and avoids relying on systemd's cgroup v1 delegation.
   CGROUP_DRIVER=cgroupfs
 fi
@@ -101,13 +143,13 @@ page_size=$(getconf PAGESIZE 2>/dev/null || true)
 log "preflight: os=${distro:-unknown} architecture=$arch kernel=$kver pagesize=${page_size:-unknown} cgroup_driver=$CGROUP_DRIVER"
 
 # Kylin V10 can enable KYSEC with execution control. Unsigned Docker and
-# WeKnora binaries may then be rejected. Warn early; changing the security
-# policy is a site decision, not something the installer should do silently.
-if command -v getstatus >/dev/null 2>&1; then
-  kysec=$(getstatus 2>/dev/null | head -n 5 || true)
-  if printf '%s\n' "$kysec" | grep -qi 'kysec.*enforcing' &&
-     printf '%s\n' "$kysec" | grep -qi 'exectl[[:space:]]*:[[:space:]]*on'; then
-    warn "KYSEC exectl is on; unsigned Docker/WeKnora binaries may be blocked. Add the needed paths to the local whitelist or adjust the site KYSEC policy before starting the stack."
+# WeKnora binaries may then be rejected. Mark our own files below; never
+# disable KYSEC globally from the installer.
+if kysec_exec_enforcing; then
+  if command -v kysec_set >/dev/null 2>&1 || command -v setfattr >/dev/null 2>&1; then
+    log "preflight: KYSEC exec control is enforcing; WeKnora files will be marked exec-trusted"
+  else
+    warn "KYSEC exec control is enforcing, but neither kysec_set nor setfattr is available; add /opt/weknora to the KYSEC exec whitelist or adjust KYSEC according to site policy, then rerun"
   fi
 fi
 if command -v getenforce >/dev/null 2>&1; then
@@ -320,6 +362,13 @@ fi
 printf '%s\n' "$VERSION" > "$PREFIX/VERSION"
 ln -sf "$PREFIX/bin/weknora" /usr/local/bin/weknora
 
+if kysec_exec_enforcing; then
+  log "KYSEC: marking $PREFIX as exec-trusted"
+  if ! kysec_trust_tree "$PREFIX"; then
+    warn "KYSEC: could not mark $PREFIX as exec-trusted; add it to the KYSEC exec whitelist and rerun the installer"
+  fi
+fi
+
 install -d -m 0755 "$ETC" "$STATE_DIR" "$ENGINE_DIR" "$RUN_DIR"
 install -d -m 0755 "$DATA_DIR" "$DATA_DIR/config" "$DATA_DIR/files" "$DATA_DIR/pgdata" "$DATA_DIR/redis" "$DATA_DIR/logs" "$DATA_DIR/secrets" "$DATA_DIR/backups"
 chmod 0700 "$DATA_DIR" "$DATA_DIR/secrets" "$DATA_DIR/backups"
@@ -458,6 +507,13 @@ done
 shopt -u nullglob
 [ "$image_count" -gt 0 ] || die "no image tar files found in payload"
 
+if kysec_exec_enforcing; then
+  log "KYSEC: marking Docker image data under $ENGINE_DIR as exec-trusted"
+  if ! kysec_trust_tree "$ENGINE_DIR"; then
+    warn "KYSEC: could not mark Docker image data as exec-trusted; containers may be blocked by KYSEC"
+  fi
+fi
+
 # ---------------------------------------------------------------- start stack
 log "starting WeKnora stack"
 systemctl enable weknora.service >/dev/null
@@ -501,7 +557,7 @@ log "API is healthy"
 # ---------------------------------------------------------------- create bootstrap admin
 ADMIN_FILE="$DATA_DIR/secrets/admin-login.txt"
 if [ ! -s "$ADMIN_FILE" ]; then
-  if ! "$PREFIX/scripts/provision-admin.sh" \
+  if ! bash "$PREFIX/scripts/provision-admin.sh" \
       --api-url "http://127.0.0.1:$APP_PORT" \
       --ui-url "$PUBLIC_URL" \
       --out "$ADMIN_FILE"; then
