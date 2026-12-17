@@ -14,7 +14,7 @@
 | 形态 | 包 | SHA256 |
 |---|---|---|
 | Windows Lite（v13） | `dist\WeKnora-Lite-Setup-v0.9.1-mcp2.exe` | `501a6fafca3ab0e1600070a5eb883db743e55a225ae115cbc38d5cc35a3399ed` |
-| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `4068ab99a93097f9bd9f9e88d0013a385e14879b9103acf995f1098a73cfd705` |
+| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `a865cd3f5e0b3777a7bf73dcabfa70dcaad8a74623923921475f14980967562d` |
 | Linux 共享 openEuler x86_64 | `dist\WeKnora-Linux-x86_64-v0.9.1-offline.run` | `24e12c115975d467e9a0d7d214ee7eb410939f8de9858463be78c5754c60711b` |
 | Linux 共享 openEuler aarch64 | `dist\WeKnora-Linux-aarch64-v0.9.1-offline.run` | `c7ccac5add5f27ae2068b25ee395a97b97ea2eb3af1c70e370bc6d53d2a5c36c` |
 | Linux 共享 麒麟 V10 x86_64 试用 | `dist\WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run` | `540ab27abf88b484769791b179e050382a5ef86da9905901e15b42aeca206bff` |
@@ -23,11 +23,10 @@
 Linux/Windows 共享包在 `dist` 同目录有对应的 `.sha256` 校验文件。Lite 当前 v13 包的
 构建与校验信息见 [`docs/构建记录-v0.9.1.md`](docs/构建记录-v0.9.1.md)。
 
-> **Windows Microsoft 账户注意**：当前表中的 Windows 共享包仍是“Windows 服务”
-> 模式；实测绑定 Microsoft 账户的 Windows 用户不能作为 Windows 服务登录
-> （事件 7038/1326）。这类机器请先运行
-> `dist\Repair-WeKnoraUseTask.cmd` 把现有安装切换为无密码 S4U 计划任务；
-> 双模式安装包（Microsoft 账户自动用 S4U 任务、本地/域账户用服务）正在重建。
+> Windows 共享包按账户类型自动选择启动方式：绑定 Microsoft 账户的 Windows
+> 用户使用无密码 S4U 计划任务（带 1 分钟自愈触发）；本地/域账户使用 Windows
+> 服务。实测 Microsoft 账户不能作为 Windows 服务登录（事件 7038/1326），不要
+> 再用服务方式配置 Microsoft 账户。
 本次 Windows/Linux 全部目标的重新构建和打包内容检查见
 [`docs/安装包打包流程验证记录-2026-12-17.md`](docs/安装包打包流程验证记录-2026-12-17.md)。
 麒麟 V10 SP1 的 KYSEC 安装拦截修复见
@@ -175,18 +174,19 @@ Windows 共享包需要 Inno Setup，构建命令见
   分词词典、DSH 插件和 MCP bundle。构建过程、各版本验证和已知问题见
   [`docs/构建记录-v0.9.1.md`](docs/构建记录-v0.9.1.md)。
 - **Windows 共享版**：本机安装实例已验证端口转发、5 个容器、Web UI、
-  文档解析、LM Studio 桥接和 WSL 重启恢复；Windows 共享实例现已从计划任务
-  改为真正的 Windows 服务 `WeKnoraSharedService`（安装时需要输入安装账户的
-  Windows 密码），不再依赖安装账户保持登录。当前安装包已重新签名。新机器上的干净
+  文档解析、LM Studio 桥接和 WSL 重启恢复。目标机已确认绑定 Microsoft 账户的
+  用户不能作为 Windows 服务登录（事件 7038/1326）；现按账户类型自动选择：
+  Microsoft 账户用无密码 S4U 计划任务（带 1 分钟自愈触发），本地/域账户用
+  Windows 服务。目标机通过 `Repair-WeKnoraUseTask.cmd` 切换后，任务为 S4U、
+  `Running`，UI 与 `/health` 均返回 200；管理员注销后新用户访问仍待最后验收。
+  当前安装包已重新签名。新机器上的干净
   安装流程仍建议按
   [`README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)
   做一次验收。同版本重新安装现在会原地刷新 WSL 内 `/opt/weknora` 程序文件和
   启动脚本，修复旧发行版残留脚本导致 `host.docker.internal` 回退到
-  `172.30.0.1` 的问题。计划任务已替换为 Windows 服务；首次服务化安装在目标机
-  暴露 Microsoft 账户 `.\user` 登录名不被服务管理器接受的问题，现已改为优先
-  `计算机名\用户名`、失败时尝试 `MicrosoftAccount\<邮箱>`，并支持服务登录失败
-  后重试密码；另提供修复脚本处理已装但未启动的实例。安装账户注销后新用户
-  访问路径仍待按新服务方式做最终验收。
+  `172.30.0.1` 的问题。Microsoft 账户不再尝试 Windows 服务登录，改用 S4U
+  任务；本地/域账户仍走服务。当前目标机需要完成“管理员注销 → 新用户登录”
+  的最后一次验收。
 - **Linux 共享版**：compose 栈与 Linux 主机 LM Studio 桥接已在 WSL/Docker 环境验证；
   完整的 systemd/专用 Docker 安装流程仍需在 openEuler 24.03 或麒麟 V10 目标机实测。
 - **麒麟 V10 x86_64/ARM64 试用包**：已构建 x86_64/aarch64 包。现场麒麟 V10 SP1
