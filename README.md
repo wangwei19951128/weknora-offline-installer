@@ -14,7 +14,7 @@
 | 形态 | 包 | SHA256 |
 |---|---|---|
 | Windows Lite（v13） | `dist\WeKnora-Lite-Setup-v0.9.1-mcp2.exe` | `501a6fafca3ab0e1600070a5eb883db743e55a225ae115cbc38d5cc35a3399ed` |
-| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `cd578001e4d014777a8acef7ddc351e9e26a4d6230e7790ea19893e2ede27490` |
+| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `851e8f46936f831a9039ceeb9ca5bb9b976273465ccf52ea5f72da84912c407b` |
 | Linux 共享 openEuler x86_64 | `dist\WeKnora-Linux-x86_64-v0.9.1-offline.run` | `952d947b6e30053a84fa67fd142960707859d4cda39a05e176a72e01b7c313a1` |
 | Linux 共享 openEuler aarch64 | `dist\WeKnora-Linux-aarch64-v0.9.1-offline.run` | `00269d766903720781e119a8b64413ede1044a01fd9744da36ac986998ea1f2f` |
 | Linux 共享 麒麟 V10 x86_64 试用 | `dist\WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run` | `2d5bb884d84ca9e9bd38defeae1d968642a7c264f8a42eaf612ee8a5af2af059` |
@@ -28,11 +28,14 @@ Linux/Windows 共享包在 `dist` 同目录有对应的 `.sha256` 校验文件�
 [`docs/麒麟V10-KYSEC安装修复-2026-12-17.md`](docs/麒麟V10-KYSEC安装修复-2026-12-17.md)。
 随后的 runc/5.4 内核兼容问题修复见
 [`docs/麒麟V10-runc-1.3.5兼容修复-2026-12-17.md`](docs/麒麟V10-runc-1.3.5兼容修复-2026-12-17.md)。
+Windows 同版本重新安装未刷新 WSL 程序文件的修复见
+[`docs/Windows-同版本升级刷新WSL程序-2026-12-17.md`](docs/Windows-同版本升级刷新WSL程序-2026-12-17.md)。
 
 - Windows 共享版安装说明：
   [`installer/windows-shared/docs/README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)。包内含
   WSL2 启动任务、`host.docker.internal` 动态映射，以及把 Windows 本机 LM Studio 的
   `1234` 端口桥接到 WSL 的启动逻辑（LM Studio 可以只监听 `127.0.0.1:1234`）。
+  同版本重新安装会原地刷新 WSL 内 `/opt/weknora` 程序文件，保留数据目录和已加载镜像。
 - Linux 共享版安装说明：
   [`installer/linux/docs/README-Linux.md`](installer/linux/docs/README-Linux.md)。包内含
   `weknora-host-bridge.service`，把 Docker `host-gateway` 的 `1234` 转发到 Linux
@@ -164,7 +167,9 @@ Windows 共享包需要 Inno Setup，构建命令见
   文档解析、LM Studio 桥接和任务/WSL 重启恢复；当前安装包已重新签名。新机器上的干净
   安装流程仍建议按
   [`README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)
-  做一次验收。
+  做一次验收。同版本重新安装现在会原地刷新 WSL 内 `/opt/weknora` 程序文件和
+  启动脚本，修复旧发行版残留脚本导致 `host.docker.internal` 回退到
+  `172.30.0.1` 的问题；完整升级路径仍需现场复验。
 - **Linux 共享版**：compose 栈与 Linux 主机 LM Studio 桥接已在 WSL/Docker 环境验证；
   完整的 systemd/专用 Docker 安装流程仍需在 openEuler 24.03 或麒麟 V10 目标机实测。
 - **麒麟 V10 x86_64/ARM64 试用包**：已构建 x86_64/aarch64 包。现场麒麟 V10 SP1

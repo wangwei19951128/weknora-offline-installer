@@ -213,7 +213,8 @@ function Test-LocalHealth([int]$port) {
 # ---------------------------------------------------------------- prechecks
 if (-not (Test-Admin)) { Die 'This script must run elevated (Administrator).' }
 Log "starting (stage=$Stage, install=$InstallDir, data=$DataDir, taskUser=$TaskUser)"
-if (-not (Test-Path (Join-Path $InstallDir 'wsl\rootfs.tar'))) {
+$rootfs = Join-Path $InstallDir 'wsl\rootfs.tar'
+if (-not (Test-Path $rootfs)) {
     if (-not (Test-Path (Join-Path $DataDir 'wsl\ext4.vhdx'))) { Die "missing rootfs: $InstallDir\wsl\rootfs.tar" }
 }
 
@@ -237,6 +238,10 @@ $packageVersion = ''
 if (Test-Path $versionFile) { $packageVersion = (Get-Content $versionFile -Raw).Trim() }
 if ($existingDistro -and $existingVersion -and $packageVersion -and ($existingVersion -ne $packageVersion)) {
     Die "existing WSL distro is version $existingVersion but this package is $packageVersion; refusing to replace it in place. Back up the data and remove the old instance first."
+}
+$refreshPrograms = [bool]($hadExistingInstance -and (Test-Path $rootfs))
+if ($hadExistingInstance -and -not $refreshPrograms) {
+    Log "existing WSL distro found but $rootfs is missing; program files will not be refreshed"
 }
 if ($ApiPort -le 0) { $ApiPort = [int](Get-State 'ApiPort') }
 if ($UiPort -le 0) { $UiPort = [int](Get-State 'UiPort') }
@@ -295,7 +300,6 @@ Set-DataAcl (Join-Path $DataDir 'logs')
 # ---------------------------------------------------------------- import distro
 $wslDir = Join-Path $DataDir 'wsl'
 if (-not $existingDistro) {
-    $rootfs = Join-Path $InstallDir 'wsl\rootfs.tar'
     if (-not (Test-Path $rootfs)) { Die "missing rootfs: $rootfs" }
     New-Item -ItemType Directory -Force -Path $wslDir | Out-Null
     Set-DataAcl $wslDir
@@ -328,10 +332,42 @@ if ($hadExistingInstance) {
     try { Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue | Out-Null } catch { }
     Remove-PortProxy $ApiPort
     Remove-PortProxy $UiPort
-    # Do not terminate the distro here. A terminate followed immediately by a
-    # new WSL start can race with the WSL VM shutdown and kill the first boot
-    # script. Starting the stack in a running distro is safe: the boot script
-    # starts dockerd only when needed and compose up is idempotent.
+    if ($refreshPrograms) {
+        Log "stopping existing WSL distro to refresh program files"
+        & $WslExe --terminate $Distro 2>$null | Out-Null
+        if (-not (Wait-WslStopped 120)) {
+            Die 'existing WSL distro did not stop; cannot refresh program files'
+        }
+        # The rootfs is large, but only /opt/weknora contains the program files.
+        # Keep the Docker image store, containers and /srv/weknora data untouched;
+        # the package's image tars are also excluded because existing images are
+        # already loaded into the Docker data root.
+        $wslRootfs = '/mnt/' + $rootfs.Substring(0, 1).ToLowerInvariant() + $rootfs.Substring(2).Replace('\', '/')
+        Log "refreshing /opt/weknora from $rootfs"
+        $tarArgs = @('-d', $Distro, '-u', 'root', '--', 'tar', '-xf', $wslRootfs,
+            '-C', '/', '--exclude=./opt/weknora/images',
+            '--exclude=./opt/weknora/images/*', './opt/weknora')
+        $refreshOut = ''
+        $refreshCode = 0
+        try {
+            $ErrorActionPreference = 'Continue'
+            $refreshOut = & $WslExe @tarArgs 2>&1 | Out-String
+            $refreshCode = $LASTEXITCODE
+        } catch {
+            $refreshCode = 1
+            $refreshOut = $_.Exception.Message
+        } finally {
+            $ErrorActionPreference = 'Stop'
+        }
+        if ($refreshCode -ne 0) {
+            Log ("WSL program refresh failed: " + (($refreshOut -replace '\s+', ' ').Trim()))
+            Die 'failed to update program files in the existing WSL distro'
+        }
+        Log 'program files in existing WSL distro refreshed'
+    }
+    # Do not terminate the distro again after the refresh. A terminate followed
+    # immediately by a new WSL start can race with the WSL VM shutdown and kill
+    # the first boot script. The refreshed distro is already running here.
 }
 
 # ---------------------------------------------------------------- initialize inside WSL

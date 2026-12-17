@@ -36,6 +36,11 @@ PostgreSQL/ParadeDB、Redis、docreader、Web UI、空间成员、组织/共享�
 4. 注册名为 `WeKnoraShared` 的 Windows 计划任务，开机/管理员登录时启动服务；
 5. 通过 Windows 回环端口转发，把服务暴露给本机所有 Windows 用户。
 
+重新运行同版本安装包时，安装器会复用现有的 `WeKnoraShared` 发行版，但会停止
+该实例，从新包的 `rootfs.tar` 中原地刷新 `/opt/weknora` 下的程序文件、启动脚本、
+Compose 和 Docker 二进制，同时保留 `<数据目录>\wsl` 的数据盘、`/srv/weknora`
+数据和已加载的 Docker 镜像库。跨版本（`VERSION` 不同）仍会拒绝原地替换。
+
 安装完成后：
 
 ```text
@@ -163,8 +168,8 @@ powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\script
 - 不包含 TLS、AD/OIDC、LDAP；默认是可信内网的明文 HTTP；
 - 已有 Windows Lite 安装包是“每用户 Lite、无共享”的旧形态，可以和本包并存，
   但两者不是同一个实例；本包不会迁移旧 Lite 的 SQLite 数据。
-- 安装器首版不会把已有 WSL 发行版原地升级到新版本：升级前请先备份，按发行
-  说明替换。
+- 同版本重新安装会原地刷新已有 WSL 发行版中的 `/opt/weknora` 程序文件；跨版本
+  仍不会自动迁移，升级前请先备份并按发行说明处理。
 
 ## 8. 首次验证建议
 
