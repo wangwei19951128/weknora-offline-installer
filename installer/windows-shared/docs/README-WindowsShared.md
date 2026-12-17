@@ -33,7 +33,8 @@ PostgreSQL/ParadeDB、Redis、docreader、Web UI、空间成员、组织/共享�
 1. 把随包的专用 WSL2 发行版导入 `<数据目录>\wsl`（VHDX 虚拟磁盘）；
 2. 在 WSL 中初始化 `/srv/weknora`、生成密钥、加载离线镜像、启动标准版服务；
 3. 生成管理员账号和密码；
-4. 注册名为 `WeKnoraShared` 的 Windows 计划任务，开机/管理员登录时启动服务；
+4. 注册名为 `WeKnoraShared` 的 Windows 计划任务，开机或任意 Windows 用户登录时
+   确保服务启动；
 5. 通过 Windows 回环端口转发，把服务暴露给本机所有 Windows 用户。
 
 重新运行同版本安装包时，安装器会复用现有的 `WeKnoraShared` 发行版，但会停止
@@ -55,6 +56,9 @@ Web UI:   http://127.0.0.1:18080
 ## 3. 多个 Windows 用户如何共享
 
 - 所有 Windows 用户打开同一个 `http://127.0.0.1:<UI端口>`；
+- `WeKnoraShared` WSL 发行版只属于安装 WeKnora 的 Windows 账户，其他 Windows
+  用户看不到它也不需要它；计划任务以后台身份（S4U）运行，并在开机或任意用户
+  登录时拉起，安装账户注销后新用户登录也应能继续使用同一页面；
 - 每个 Windows 用户使用自己的 WeKnora 账号，不使用共享的全权 API Key；
 - 管理员在 WeKnora 里创建一个团队空间，把用户作为成员加入，即共享该空间的
   知识库；跨空间共享则建“组织（共享空间）”，把知识库共享到组织；

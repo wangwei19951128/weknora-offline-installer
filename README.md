@@ -14,7 +14,7 @@
 | 形态 | 包 | SHA256 |
 |---|---|---|
 | Windows Lite（v13） | `dist\WeKnora-Lite-Setup-v0.9.1-mcp2.exe` | `501a6fafca3ab0e1600070a5eb883db743e55a225ae115cbc38d5cc35a3399ed` |
-| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `851e8f46936f831a9039ceeb9ca5bb9b976273465ccf52ea5f72da84912c407b` |
+| Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `9ae1cc11be484a3e85c7d1f8de84aaca46a96499b5c72183f5dcf54c6cd9f99b` |
 | Linux 共享 openEuler x86_64 | `dist\WeKnora-Linux-x86_64-v0.9.1-offline.run` | `24e12c115975d467e9a0d7d214ee7eb410939f8de9858463be78c5754c60711b` |
 | Linux 共享 openEuler aarch64 | `dist\WeKnora-Linux-aarch64-v0.9.1-offline.run` | `c7ccac5add5f27ae2068b25ee395a97b97ea2eb3af1c70e370bc6d53d2a5c36c` |
 | Linux 共享 麒麟 V10 x86_64 试用 | `dist\WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run` | `540ab27abf88b484769791b179e050382a5ef86da9905901e15b42aeca206bff` |
@@ -32,6 +32,8 @@ Windows 同版本重新安装未刷新 WSL 程序文件的修复见
 [`docs/Windows-同版本升级刷新WSL程序-2026-12-17.md`](docs/Windows-同版本升级刷新WSL程序-2026-12-17.md)。
 麒麟 V10 的安装脚本执行、KYSEC 预标记和 runner 收尾修复见
 [`docs/麒麟V10-安装脚本与KYSEC预标记修复-2026-12-17.md`](docs/麒麟V10-安装脚本与KYSEC预标记修复-2026-12-17.md)。
+Windows 多用户共享中安装账户注销后新用户无法访问的修复见
+[`docs/Windows-多用户访问与任意用户登录触发修复-2026-12-17.md`](docs/Windows-多用户访问与任意用户登录触发修复-2026-12-17.md)。
 
 - Windows 共享版安装说明：
   [`installer/windows-shared/docs/README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)。包内含
@@ -171,7 +173,8 @@ Windows 共享包需要 Inno Setup，构建命令见
   [`README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)
   做一次验收。同版本重新安装现在会原地刷新 WSL 内 `/opt/weknora` 程序文件和
   启动脚本，修复旧发行版残留脚本导致 `host.docker.internal` 回退到
-  `172.30.0.1` 的问题；完整升级路径仍需现场复验。
+  `172.30.0.1` 的问题。计划任务现为开机或任意 Windows 用户登录时确保启动，
+  修复安装账户注销后新用户页面不可用的问题；完整多账户路径仍需现场复验。
 - **Linux 共享版**：compose 栈与 Linux 主机 LM Studio 桥接已在 WSL/Docker 环境验证；
   完整的 systemd/专用 Docker 安装流程仍需在 openEuler 24.03 或麒麟 V10 目标机实测。
 - **麒麟 V10 x86_64/ARM64 试用包**：已构建 x86_64/aarch64 包。现场麒麟 V10 SP1

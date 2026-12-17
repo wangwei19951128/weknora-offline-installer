@@ -433,7 +433,10 @@ $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
 $bootLog = Join-Path $DataDir 'logs\boot-task.log'
 $actionArgs = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$bootScript`" -Distro `"$Distro`" -ApiPort $ApiPort -UiPort $UiPort -WslApiPort $WslApiPort -WslUiPort $WslUiPort -LogFile `"$bootLog`""
 $action = New-ScheduledTaskAction -Execute $ps -Argument $actionArgs
-$triggers = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -AtLogOn -User $TaskUser))
+# Start at boot and whenever any Windows user signs in. The task runs as the
+# installing account (S4U), so a new user can bring the shared service up even
+# if the installing account is signed out; the new user still needs no WSL.
+$triggers = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -AtLogOn))
 $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
     -ExecutionTimeLimit (New-TimeSpan -Seconds 0) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) `
     -MultipleInstances IgnoreNew
