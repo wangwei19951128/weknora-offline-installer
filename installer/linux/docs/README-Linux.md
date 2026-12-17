@@ -43,6 +43,9 @@
   手工修改 daemon.json；安装日志会显示 `cgroup_driver=...`；
 - 安装包固定使用 Docker Engine 29.7.2，不随系统升级。Docker 29 在 2029-05 前
   仍保留 cgroup v1 支持；
+- 麒麟 V10 包额外将 Docker 自带的 runc 1.4.3 替换为 runc 1.3.5：runc 1.3.6+
+  在旧内核上用带 `nr_blocks/nr_inodes` 的 tmpfs 屏蔽 `/proc/acpi` 等路径，会被
+  5.4 内核以 `EINVAL` 拒绝；openEuler 包继续使用 Docker 自带 runc；
 - 麒麟 V10 的 KYSEC 执行控制开启时，SP1 的 `getstatus` 可能显示
   `KySec status: enabled` / `exec control : enforcing`；安装器会识别该格式并
   给 `/opt/weknora` 以及 `/var/lib/weknora/engine` 下的自有文件打执行可信标记
@@ -55,6 +58,8 @@
   而文件权限已经是 `-rwxr-xr-x root root`，先运行 `getstatus`；这通常是 KYSEC
   执行控制拦截，不是 chmod 问题。重新运行本包，或按上面的方式给自有文件加执行
   白名单；必要时按单位策略临时关闭 exectl 后再试；
+- 如果容器启动时报 `can't mask dir "/proc/acpi" ... invalid argument`，这是旧内核
+  与 runc 1.3.6+ 的兼容问题；请使用已固定 runc 1.3.5 的麒麟 V10 包；
 - KYSEC 也可能按站点策略限制容器进程；若主机文件白名单后容器仍被拦截，需要由
   安全管理员配置 KYSEC 对容器/Docker 运行时的放行策略；
 - SELinux 为 `Enforcing` 时，容器绑定挂载可能被拒绝；安装器会给出警告，需要

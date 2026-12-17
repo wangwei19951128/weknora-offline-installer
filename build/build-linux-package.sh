@@ -4,7 +4,7 @@
 # cache can be pre-populated under <work>/images to build offline.
 # Go is required to build the small weknora-host-bridge relay binary.
 #
-#   ./build/build-linux-package.sh [--arch x86_64|aarch64] [--flavor LABEL] [output-dir]
+#   ./build/build-linux-package.sh [--arch x86_64|aarch64] [--flavor LABEL] [--runc BINARY] [output-dir]
 #
 # The target machine needs no network and no preinstalled Docker.
 set -euo pipefail
@@ -13,17 +13,19 @@ ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 OUT_DIR=""
 ARCH=${WEKNORA_LINUX_ARCH:-x86_64}
 FLAVOR=${WEKNORA_LINUX_FLAVOR:-}
+RUNC_OVERRIDE=${WEKNORA_LINUX_RUNC:-}
 VERSION=0.9.1
 DOCKER_VERSION=29.7.2
 COMPOSE_VERSION=5.8.1
 
 usage() {
   cat <<'EOF'
-Usage: build-linux-package.sh [--arch x86_64|aarch64] [--flavor LABEL] [output-dir]
+Usage: build-linux-package.sh [--arch x86_64|aarch64] [--flavor LABEL] [--runc BINARY] [output-dir]
 
 Environment:
   WEKNORA_LINUX_ARCH       x86_64 (default) or aarch64
   WEKNORA_LINUX_FLAVOR     Optional package label (for example KylinV10)
+  WEKNORA_LINUX_RUNC       Optional runc binary override (required for KylinV10)
   WEKNORA_LINUX_BUILD_DIR  Work directory (default: .build/linux-<arch>)
 EOF
 }
@@ -32,6 +34,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --arch) [ $# -ge 2 ] || { echo "--arch needs a value" >&2; exit 1; }; ARCH=$2; shift 2 ;;
     --flavor) [ $# -ge 2 ] || { echo "--flavor needs a value" >&2; exit 1; }; FLAVOR=$2; shift 2 ;;
+    --runc) [ $# -ge 2 ] || { echo "--runc needs a value" >&2; exit 1; }; RUNC_OVERRIDE=$2; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     --*) echo "unknown option: $1" >&2; usage >&2; exit 1 ;;
     *) OUT_DIR=$1; shift ;;
@@ -64,6 +67,14 @@ case "$FLAVOR" in
 esac
 FLAVOR_SUFFIX=""
 if [ -n "$FLAVOR" ]; then FLAVOR_SUFFIX="-$FLAVOR"; fi
+
+if [ "$FLAVOR" = "KylinV10" ] && [ -z "$RUNC_OVERRIDE" ]; then
+  echo "KylinV10 packages require --runc (use runc 1.3.5; Docker 29.7.2's runc 1.4.3 fails on old Kylin kernels)" >&2
+  exit 1
+fi
+if [ -n "$RUNC_OVERRIDE" ]; then
+  [ -f "$RUNC_OVERRIDE" ] && [ -x "$RUNC_OVERRIDE" ] || { echo "--runc is not an executable file: $RUNC_OVERRIDE" >&2; exit 1; }
+fi
 
 WORK=${WEKNORA_LINUX_BUILD_DIR:-"$ROOT/.build/linux-$PACKAGE_ARCH"}
 CACHE="$WORK/cache"
@@ -101,6 +112,11 @@ rm -rf "$PAYLOAD"
 mkdir -p "$PAYLOAD"/{bin,images,compose,config,scripts,systemd,docs}
 tar -xzf "$DOCKER_TAR" -C "$CACHE"
 cp -f "$CACHE/docker/"* "$PAYLOAD/bin/"
+if [ -n "$RUNC_OVERRIDE" ]; then
+  cp -f "$RUNC_OVERRIDE" "$PAYLOAD/bin/runc"
+  chmod 0755 "$PAYLOAD/bin/runc"
+  echo "[build] runc override: $RUNC_OVERRIDE"
+fi
 cp -f "$COMPOSE_CACHE" "$PAYLOAD/bin/docker-compose"
 cp -f "$ROOT/installer/linux/bin/weknora" "$PAYLOAD/bin/weknora"
 (cd "$ROOT/installer/linux/hostbridge" && \

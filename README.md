@@ -17,8 +17,8 @@
 | Windows 共享（自签名） | `dist\WeKnora-Shared-Setup-v0.9.1.exe` | `cd578001e4d014777a8acef7ddc351e9e26a4d6230e7790ea19893e2ede27490` |
 | Linux 共享 openEuler x86_64 | `dist\WeKnora-Linux-x86_64-v0.9.1-offline.run` | `952d947b6e30053a84fa67fd142960707859d4cda39a05e176a72e01b7c313a1` |
 | Linux 共享 openEuler aarch64 | `dist\WeKnora-Linux-aarch64-v0.9.1-offline.run` | `00269d766903720781e119a8b64413ede1044a01fd9744da36ac986998ea1f2f` |
-| Linux 共享 麒麟 V10 x86_64 试用 | `dist\WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run` | `d8283e92ce82ebaefebb6c499aa4f50e4ca2a7cca7cb10089d21adb4c9f227f3` |
-| Linux 共享 麒麟 V10 ARM64 试用 | `dist\WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run` | `11c87dc6d2bb5ccc65f8a1a22e4b8eb2a4333e7d655bf4f37446f02f2c5c0750` |
+| Linux 共享 麒麟 V10 x86_64 试用 | `dist\WeKnora-Linux-x86_64-KylinV10-v0.9.1-offline.run` | `2d5bb884d84ca9e9bd38defeae1d968642a7c264f8a42eaf612ee8a5af2af059` |
+| Linux 共享 麒麟 V10 ARM64 试用 | `dist\WeKnora-Linux-aarch64-KylinV10-v0.9.1-offline.run` | `f33341607113d9adaa0f82d13304ff05f2a681bab13b316502b0029ae6af50e1` |
 
 Linux/Windows 共享包在 `dist` 同目录有对应的 `.sha256` 校验文件。Lite 当前 v13 包的
 构建与校验信息见 [`docs/构建记录-v0.9.1.md`](docs/构建记录-v0.9.1.md)。
@@ -26,6 +26,8 @@ Linux/Windows 共享包在 `dist` 同目录有对应的 `.sha256` 校验文件�
 [`docs/安装包打包流程验证记录-2026-12-17.md`](docs/安装包打包流程验证记录-2026-12-17.md)。
 麒麟 V10 SP1 的 KYSEC 安装拦截修复见
 [`docs/麒麟V10-KYSEC安装修复-2026-12-17.md`](docs/麒麟V10-KYSEC安装修复-2026-12-17.md)。
+随后的 runc/5.4 内核兼容问题修复见
+[`docs/麒麟V10-runc-1.3.5兼容修复-2026-12-17.md`](docs/麒麟V10-runc-1.3.5兼容修复-2026-12-17.md)。
 
 - Windows 共享版安装说明：
   [`installer/windows-shared/docs/README-WindowsShared.md`](installer/windows-shared/docs/README-WindowsShared.md)。包内含
@@ -137,9 +139,17 @@ Linux 共享包要求构建机有 Go；Docker 镜像可以使用缓存，也可�
 ```bash
 ./build/build-linux-package.sh --arch x86_64
 ./build/build-linux-package.sh --arch aarch64
-./build/build-linux-package.sh --arch x86_64 --flavor KylinV10
-./build/build-linux-package.sh --arch aarch64 --flavor KylinV10
+# 麒麟 V10 包必须显式覆盖 runc（使用 runc 1.3.5）
+./build/build-linux-package.sh --arch x86_64 --flavor KylinV10 --runc /path/to/runc.amd64
+./build/build-linux-package.sh --arch aarch64 --flavor KylinV10 --runc /path/to/runc.arm64
 ```
+
+麒麟 V10 不能用 Docker 29.7.2 自带的 runc 1.4.3：runc 1.3.6+ 在旧内核上屏蔽
+`/proc/acpi` 时会因 tmpfs 的 `nr_blocks/nr_inodes` 参数被拒绝。当前包固定使用
+runc v1.3.5：x86_64 SHA256
+`66fa8390be8fb3b23dfbb60c767368bb5b51f1acfa88692bbff1a82953d4d9e9`，arm64
+SHA256 `bd843d75a788e612c9df286b1fa519a44fcbb7a7b8d01e2268431433cc7c718c`
+（[官方发布](https://github.com/opencontainers/runc/releases/tag/v1.3.5)）。
 
 Windows 共享包需要 Inno Setup，构建命令见
 [`build/build-windows-wsl-package.ps1`](build/build-windows-wsl-package.ps1)；
@@ -160,8 +170,9 @@ Windows 共享包需要 Inno Setup，构建命令见
 - **麒麟 V10 x86_64/ARM64 试用包**：已构建 x86_64/aarch64 包。现场麒麟 V10 SP1
   ARM64（内核 5.4.18、页大小 4096）已发现 KYSEC 执行控制拦截
   `/opt/weknora/scripts/prepare-docker.sh` 的 systemd 203/EXEC 问题；安装器已加入
-  SP1 KYSEC 格式识别、自有文件 exec 信任标记和 `/bin/bash` 启动回退，相关包已重建。
-  完整安装、容器 KYSEC 策略和 64K 页内核仍待目标机复验。
+  SP1 KYSEC 格式识别、自有文件 exec 信任标记和 `/bin/bash` 启动回退。修复后容器
+  创建又遇到 runc 1.4.3 在 5.4 内核上屏蔽 `/proc/acpi` 的 `EINVAL` 问题；麒麟包
+  已改用 runc 1.3.5 并再次重建。完整安装、容器 KYSEC 策略和 64K 页内核仍待目标机复验。
 
 Lite 版的主要边界见 [`docs/方案设计.md`](docs/方案设计.md) 第 8 节：首次注册账号、
 数据目录不能放网络盘、未签名 exe 可能被杀软拦、多人同时在线时每人一份内存。
