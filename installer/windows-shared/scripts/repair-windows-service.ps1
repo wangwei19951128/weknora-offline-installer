@@ -62,6 +62,18 @@ if ($dataDir) {
     try { New-Item -ItemType Directory -Force -Path (Split-Path -Parent $script:LogFile) | Out-Null } catch { }
 }
 
+# Microsoft-account service logon fails on Windows; delegate to the S4U task
+# repair path instead of asking for a password that the service manager rejects.
+$whoamiExe = Join-Path $env:SystemRoot 'System32\whoami.exe'
+try {
+    $groups = & $whoamiExe /groups /fo csv 2>$null | Out-String
+    if ($groups -match 'MicrosoftAccount\\') {
+        Write-Host '[weknora] Microsoft account detected; switching to S4U task repair.'
+        & (Join-Path $PSScriptRoot 'repair-windows-use-task.ps1') -NoPause
+        exit $LASTEXITCODE
+    }
+} catch { }
+
 $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
 if (-not $svc) { Fail "Windows service $ServiceName is not installed; run the WeKnora installer again" }
 

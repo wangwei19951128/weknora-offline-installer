@@ -57,6 +57,7 @@ try {
 } catch {
     # Fall back to the Windows identity; local/domain accounts use DOMAIN\user.
 }
+$UseS4UTask = [bool]$msaEmail
 
 $logDir = Join-Path $DataDir 'logs'
 New-Item -ItemType Directory -Force -Path $logDir | Out-Null
@@ -324,11 +325,10 @@ if (-not (Test-Path $rootfs)) {
     if (-not (Test-Path (Join-Path $DataDir 'wsl\ext4.vhdx'))) { Die "missing rootfs: $InstallDir\wsl\rootfs.tar" }
 }
 
-# A real Windows service cannot use Task Scheduler S4U. Ask once for the
-# installing account's Windows password; NSSM stores it with the service so
-# the service can start before any user signs in. The password is never
-# written to the WeKnora data directory or the install log.
-if (-not $TaskPassword) {
+# A real Windows service cannot use Task Scheduler S4U. For a local/domain
+# account ask once for the Windows password; for a Microsoft account the
+# passwordless S4U task path is used instead.
+if (-not $UseS4UTask -and -not $TaskPassword) {
     $identity = $currentUser
     try {
         $cred = Get-Credential -UserName $TaskUser -Message (
@@ -553,6 +553,23 @@ try {
 
 # Leave the WSL instance running. The service watchdog can take over without a
 # terminate/start race; the one-shot init process has already exited.
+
+if ($UseS4UTask) {
+    # Windows service logon is not viable for a Microsoft account. Use the
+    # passwordless S4U task path (with a self-healing repeated trigger) instead.
+    $repairScript = Join-Path $InstallDir 'scripts\repair-windows-use-task.ps1'
+    if (-not (Test-Path -LiteralPath $repairScript)) { Die "missing S4U task installer: $repairScript" }
+    $ps = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+    Log 'Microsoft account detected; installing passwordless S4U task instead of Windows service'
+    & $ps -NoProfile -ExecutionPolicy Bypass -File $repairScript -NoPause
+    if ($LASTEXITCODE -ne 0) { Die 'could not register and start the WeKnora S4U scheduled task' }
+    try {
+        if (Test-Path (Join-Path $InstallDir 'wsl\rootfs.tar')) { Remove-Item (Join-Path $InstallDir 'wsl\rootfs.tar') -Force -ErrorAction SilentlyContinue }
+    } catch { }
+    Set-State 'PendingReboot' '0'
+    Log "installation complete: UI http://127.0.0.1:$UiPort, S4U task"
+    exit 0
+}
 
 # ---------------------------------------------------------------- startup service
 $bootScript = Join-Path $InstallDir 'scripts\boot-task.ps1'

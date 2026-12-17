@@ -110,7 +110,11 @@ switch ($Command.ToLower()) {
         Write-Host "Web UI:    $UiUrl"
         Write-Host "API:       http://127.0.0.1:$ApiPort/api/v1"
         Write-Host "Data dir:  $DataDir (WSL VHD: $(Join-Path $DataDir 'wsl\ext4.vhdx'))"
-        Write-Host "Service:   $ServiceName"
+        if (Get-Service -Name $ServiceName -ErrorAction SilentlyContinue) {
+            Write-Host "Service:   $ServiceName"
+        } else {
+            Write-Host "Task:      $TaskName (S4U)"
+        }
         Write-Host "WSL:       $Distro"
         Write-Host "Admin:     $AdminFile"
     }
@@ -118,7 +122,7 @@ switch ($Command.ToLower()) {
         $svc = Get-Service -Name $ServiceName -ErrorAction SilentlyContinue
         if ($svc) { Write-Host "service: $($svc.Status)" } else { Write-Host 'service: missing' }
         $task = Get-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
-        if ($task) { Write-Host "legacy task: $($task.State)" }
+        if ($task) { Write-Host "task: $($task.State)" }
         try { & $Wsl -l -v 2>$null | Out-String | Write-Host } catch { }
         Write-Host "health: $(if (Test-Health) { 'ok' } else { 'not ready' })"
     }

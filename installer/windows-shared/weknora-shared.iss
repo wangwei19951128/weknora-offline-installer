@@ -59,7 +59,7 @@ Name: "{commonprograms}\{#AppName}\Administrator credentials"; Filename: "{sys}\
 Name: "{commonprograms}\{#AppName}\Uninstall {#AppName}"; Filename: "{uninstallexe}"; IconFilename: "{app}\weknora.ico"
 
 [Run]
-Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-windows-shared-run.ps1"" -InstallDir ""{app}"" -DataDir ""{code:GetDataDir}"""; StatusMsg: "Installing the WeKnora Windows service and starting the shared stack (first run can take several minutes; a Windows password prompt will appear)..."; Flags: waituntilterminated runhidden
+Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\install-windows-shared-run.ps1"" -InstallDir ""{app}"" -DataDir ""{code:GetDataDir}"""; StatusMsg: "Installing the WeKnora background startup mechanism and starting the shared stack (first run can take several minutes; Microsoft accounts use a passwordless S4U task, local accounts use a Windows service)..."; Flags: waituntilterminated runhidden
 
 [UninstallRun]
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\scripts\uninstall-windows-shared.ps1"" -InstallDir ""{app}"" {code:GetUninstallArgs}"; Flags: runhidden waituntilterminated; RunOnceId: "StopWeKnoraShared"
@@ -91,7 +91,7 @@ begin
       'Delete all WeKnora data too?' + #13#10#13#10 +
       'Yes: remove the WSL2 distro, knowledge base, uploaded files, secrets and backups. This cannot be undone.' + #13#10 +
       'No (default): keep the data and WSL2 distro for a future reinstall.' + #13#10#13#10 +
-      'The WeKnora Windows service (or legacy startup task) and program files are removed either way.',
+      'The WeKnora Windows service and/or S4U startup task, plus program files, are removed either way.',
       mbConfirmation, MB_YESNO or MB_DEFBUTTON2, IDNO) = IDYES then
       PurgeData := True;
   end;

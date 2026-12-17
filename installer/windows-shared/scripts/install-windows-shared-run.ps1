@@ -48,7 +48,17 @@ try {
     if ($TaskPassword) { $args += @('-TaskPassword', $TaskPassword) }
     if (-not $TaskPassword) {
         $who = [Security.Principal.WindowsIdentity]::GetCurrent().Name
-        Show "WeKnora installs a background Windows service under $who.`r`n`r`nWindows will ask for that account's Windows password (not the Windows Hello PIN). The account must have a password. The password is stored by the local Windows service manager and is not written into the WeKnora data directory.`r`n`r`nOther Windows users still need no WSL or Docker." 'Information'
+        $whoamiExe = Join-Path $env:SystemRoot 'System32\whoami.exe'
+        $msa = $false
+        try {
+            $groups = & $whoamiExe /groups /fo csv 2>$null | Out-String
+            $msa = [bool]($groups -match 'MicrosoftAccount\\')
+        } catch { }
+        if ($msa) {
+            Show "Microsoft account detected.`r`n`r`nWeKnora will use a passwordless S4U scheduled task with a self-healing 1-minute trigger, so no Windows password prompt is needed. Other Windows users still need no WSL or Docker." 'Information'
+        } else {
+            Show "WeKnora installs a background Windows service under $who.`r`n`r`nWindows will ask for that account's Windows password (not the Windows Hello PIN). The account must have a password. The password is stored by the local Windows service manager and is not written into the WeKnora data directory.`r`n`r`nOther Windows users still need no WSL or Docker." 'Information'
+        }
     }
     & powershell.exe @args
     $code = $LASTEXITCODE

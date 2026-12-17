@@ -19,13 +19,11 @@ PostgreSQL/ParadeDB、Redis、docreader、Web UI、空间成员、组织/共享�
   若启用功能需要重启，重启后用同一个管理员账号再次运行安装包；
 - 目标盘至少 20–30 GB 可用空间，数据目录必须在本地固定磁盘（不要放网络盘）；
 - 不需要 Docker Desktop，不需要 Windows 容器。
-- 运行安装器的 Windows 管理员账户必须设置密码；安装时会要求输入该密码，供
-  Windows 服务管理器在开机时启动 WeKnora 服务。
-- 如果 Windows 使用 Microsoft 账户或 Windows Hello PIN 登录，服务需要该账户的
-  **Microsoft 账户密码，不是 PIN**；请确认记得密码，或在安装前先用密码登录一次。
-- 对于绑定 Microsoft 账户的 Windows 用户，安装器会优先使用
-  `计算机名\用户名` 作为服务登录名；如果服务管理器拒绝这个本地登录名，
-  会再尝试 `MicrosoftAccount\<邮箱>`。
+- 运行安装器的 Windows 账户不能是禁用账户。安装器按账户类型选择启动方式：
+  - **本地/域账户**：注册 Windows 服务，安装时会要求输入该账户的 Windows
+    密码（不是 Windows Hello PIN）；
+  - **Microsoft 账户**：注册无密码的 S4U 计划任务，并带 1 分钟自愈触发，
+    不需要输入服务密码，也不需要把 Microsoft 账户作为 Windows 服务登录。
 
 ## 2. 安装
 
@@ -36,24 +34,26 @@ PostgreSQL/ParadeDB、Redis、docreader、Web UI、空间成员、组织/共享�
 ```
 
 安装向导会要求选择数据目录，默认 `C:\ProgramData\WeKnoraShared`。
-安装时还会要求输入**运行安装器的 Windows 管理员账户密码**；这个密码只供
-Windows 服务管理器启动后台服务使用，不要填写 WeKnora 的管理员密码或 Linux
-root 密码。该 Windows 账户必须有密码，且不能是禁用账户。
+如果是本地/域账户，安装时还会要求输入**运行安装器的 Windows 管理员账户密码**；
+这个密码只供 Windows 服务管理器启动后台服务使用，不要填写 WeKnora 的管理员
+密码或 Linux root 密码。如果是 Microsoft 账户，则使用无密码 S4U 计划任务，
+不会要求输入服务密码。
 安装器会：
 
 1. 把随包的专用 WSL2 发行版导入 `<数据目录>\wsl`（VHDX 虚拟磁盘）；
 2. 在 WSL 中初始化 `/srv/weknora`、生成密钥、加载离线镜像、启动标准版服务；
 3. 生成管理员账号和密码；
-4. 注册名为 `WeKnoraSharedService` 的 Windows 服务（由 NSSM 托管），开机自动
-   启动，不依赖任何 Windows 用户登录；
+4. 注册后台启动方式：本地/域账户注册名为 `WeKnoraSharedService` 的 Windows
+   服务；Microsoft 账户注册 `WeKnoraShared` S4U 计划任务（开机、任意用户登录、
+   每 1 分钟自愈），都不依赖安装账户保持登录；
 5. 通过 Windows 回环端口转发，把服务暴露给本机所有 Windows 用户。
 
 重新运行同版本安装包时，安装器会复用现有的 `WeKnoraShared` 发行版，但会停止
 该实例，从新包的 `rootfs.tar` 中原地刷新 `/opt/weknora` 下的程序文件、启动脚本、
 Compose 和 Docker 二进制，同时保留 `<数据目录>\wsl` 的数据盘、`/srv/weknora`
 数据和已加载的 Docker 镜像库。跨版本（`VERSION` 不同）仍会拒绝原地替换。
-旧版使用的 `WeKnoraShared` 计划任务会在升级时停止并删除，替换为
-`WeKnoraSharedService` Windows 服务；数据和 WSL 发行版保留。
+旧版使用的 `WeKnoraShared` 计划任务会在升级时停止并删除，再按账户类型注册
+Windows 服务或 S4U 任务；数据和 WSL 发行版保留。
 
 安装完成后：
 
@@ -70,9 +70,9 @@ Web UI:   http://127.0.0.1:18081
 
 - 所有 Windows 用户打开同一个 `http://127.0.0.1:<UI端口>`；
 - `WeKnoraShared` WSL 发行版只属于运行安装器的 Windows 账户，其他 Windows
-  用户看不到它也不需要它；`WeKnoraSharedService` 是真正的 Windows 服务，由
-  Windows 服务管理器在开机时用该账户启动，不依赖任何用户登录，因此安装账户
-  注销后，其他 Windows 用户仍使用同一个页面；
+  用户看不到它也不需要它；本地/域账户使用 `WeKnoraSharedService` Windows
+  服务，Microsoft 账户使用带自愈触发的 S4U 任务，都会在安装账户注销后
+  继续尝试拉起服务；
 - 每个 Windows 用户使用自己的 WeKnora 账号，不使用共享的全权 API Key；
 - 管理员在 WeKnora 里创建一个团队空间，把用户作为成员加入，即共享该空间的
   知识库；跨空间共享则建“组织（共享空间）”，把知识库共享到组织；
@@ -121,25 +121,29 @@ powershell -ExecutionPolicy Bypass -File $cli backup
 ```
 
 启动/停止/备份需要管理员 PowerShell。`open` 打开 Web UI，`credentials` 打印
-管理员凭据。服务由 `WeKnoraSharedService` 管理；它是一个真正的 Windows 服务，
-由 Windows 服务管理器保存运行账户的凭据，并在开机时启动，不依赖安装账户保持
-登录。服务启动时服务管理器会加载安装账户的用户配置，使该账户的 WSL 发行版
-注册信息可用。运行安装器的 Windows 账户不能被禁用/删除，且必须设置密码。
+管理员凭据。后台启动方式按 Windows 账户类型确定：
 
-如果以后修改了该 Windows 账户的密码，服务将无法在下次开机时登录；请重新运行
-安装器（会保留数据和 WSL 发行版），输入新的密码，让服务凭据更新。也可以在
-管理员 PowerShell 中查询服务：
+- **本地/域账户**：`WeKnoraSharedService` Windows 服务，由服务管理器保存运行
+  账户凭据并开机启动。修改该账户密码后需要重新运行安装器更新服务凭据。
+- **Microsoft 账户**：`WeKnoraShared` S4U 计划任务，不需要密码；开机、任意
+  用户登录和每 1 分钟重复触发都会确保任务运行，服务管理器不会用 Microsoft
+  账户做服务登录。不需要也没必要在这里输入 PIN 或 Microsoft 密码。
+
+查询当前状态：
 
 ```powershell
 Get-Service WeKnoraSharedService
+Get-ScheduledTask -TaskName WeKnoraShared
 ```
 
-如果安装最后报“服务无法启动 / service did not start due to a logon failure”，
-通常是 Windows 账户（尤其是 Microsoft 账户）的服务登录名或密码没有被服务管理器
-接受。管理员 PowerShell 可运行内置修复脚本，重新输入该 Windows 账户的密码
-（不是 PIN），脚本会修正服务登录名并启动服务，不会删除数据：
+如果之前安装的 Windows 服务因登录失败（事件 7038）而没有启动：
+
+- Microsoft 账户：运行下面的内置任务修复脚本，它会删除失败的服务，改为
+  无密码 S4U 计划任务，不删除数据；
+- 本地/域账户：运行服务修复脚本，重新输入该账户密码（不是 PIN）。
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\scripts\repair-windows-use-task.ps1"
 powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\scripts\repair-windows-service.ps1"
 ```
 
@@ -166,10 +170,10 @@ powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\script
 
 默认按钮是 **No**：
 
-- **Yes**：删除 `WeKnoraSharedService`（以及旧版的 `WeKnoraShared` 计划任务）、端口转发，停止并注销
+- **Yes**：删除 `WeKnoraSharedService` 和/或 `WeKnoraShared` 计划任务、端口转发，停止并注销
   `WeKnoraShared` WSL 发行版，删除整个数据目录（知识库、文件、密钥、备份）
   和安装状态；不可恢复。程序文件随后由卸载程序删除。
-- **No**：删除 Windows 服务和旧版计划任务、端口转发和程序文件，**保留** WSL 发行版、数据目录、
+- **No**：删除 Windows 服务和/或计划任务、端口转发和程序文件，**保留** WSL 发行版、数据目录、
   知识库数据和安装状态，便于以后重装恢复。
 
 两种选择都会停止正在运行的 WSL 实例。静默卸载（`/SILENT`、`/VERYSILENT`）
@@ -194,10 +198,9 @@ powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\script
   连接一台 Linux 共享服务器；
 - 当前 Linux 包和本 Windows 包都**尚未包含**标准版多空间/共享的 DSH 插件适配；
   本版先用官方 Web UI 验证共享空间和知识库共享；
-- Windows 服务运行在安装器使用的管理员账户下；该账户不能被禁用、删除，且必须
-  保持有密码。修改该账户密码后服务无法在下次启动时登录，需要重新运行安装包
-  更新服务凭据。使用 Microsoft 账户时，服务登录需要账户密码而不是 PIN；若服务
-  因登录失败无法启动，请先在该机器上用密码登录一次，再重新运行安装包；
+- 本地/域账户的 Windows 服务运行在安装器使用的账户下；该账户不能被禁用/删除。
+  修改该账户密码后需要重新运行安装包更新服务凭据。Microsoft 账户使用无密码
+  S4U 计划任务，不经过 Windows 服务登录，不需要 PIN/Microsoft 密码；
 - 不包含 TLS、AD/OIDC、LDAP；默认是可信内网的明文 HTTP；
 - 已有 Windows Lite 安装包是“每用户 Lite、无共享”的旧形态，可以和本包并存，
   但两者不是同一个实例；本包不会迁移旧 Lite 的 SQLite 数据。
@@ -212,6 +215,7 @@ powershell -ExecutionPolicy Bypass -File "C:\Program Files\WeKnora Shared\script
 4. 建团队空间，邀请另一个 Windows 用户注册/登录，并在另一个 Windows 账号下
    打开同一个 Web UI 验证可见性；
 5. 上传一份 PDF，确认 docreader 解析和检索链路；
-6. 重启 Windows，确认 `WeKnoraSharedService` 自动拉起服务、数据和管理员账号仍在；
-7. 在“服务”里确认 `WeKnoraSharedService` 的状态；若没有启动，检查
+6. 重启 Windows，确认 `WeKnoraSharedService` 或 `WeKnoraShared` 计划任务能自动
+   拉起服务，数据和管理员账号仍在；
+7. 在“服务”或“任务计划程序”里确认对应启动项的状态；若没有启动，检查
    `<数据目录>\logs\boot-task.log` 和 `logs\install.log`。

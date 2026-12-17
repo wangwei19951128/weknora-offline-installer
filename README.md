@@ -22,6 +22,12 @@
 
 Linux/Windows 共享包在 `dist` 同目录有对应的 `.sha256` 校验文件。Lite 当前 v13 包的
 构建与校验信息见 [`docs/构建记录-v0.9.1.md`](docs/构建记录-v0.9.1.md)。
+
+> **Windows Microsoft 账户注意**：当前表中的 Windows 共享包仍是“Windows 服务”
+> 模式；实测绑定 Microsoft 账户的 Windows 用户不能作为 Windows 服务登录
+> （事件 7038/1326）。这类机器请先运行
+> `dist\Repair-WeKnoraUseTask.cmd` 把现有安装切换为无密码 S4U 计划任务；
+> 双模式安装包（Microsoft 账户自动用 S4U 任务、本地/域账户用服务）正在重建。
 本次 Windows/Linux 全部目标的重新构建和打包内容检查见
 [`docs/安装包打包流程验证记录-2026-12-17.md`](docs/安装包打包流程验证记录-2026-12-17.md)。
 麒麟 V10 SP1 的 KYSEC 安装拦截修复见
